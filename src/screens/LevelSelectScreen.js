@@ -9,7 +9,7 @@
 //
 // Tapping an unlocked node calls onSelectLevel(levelId) — the level card
 // (PreLevelScreen) is the one popup; the old in-map popup is gone.
-import { Container, Graphics, Sprite, Assets, FillGradient, ColorMatrixFilter } from 'pixi.js';
+import { Container, Graphics, Sprite, Assets, FillGradient, ColorMatrixFilter, Texture } from 'pixi.js';
 import { uiIcon } from '../renderer/UIIcon.js';
 import { ribbon, roundButton, titleText, bodyText, pill, GOLD, GOLD_DEEP } from '../renderer/PremiumUI.js';
 import { INK, WHITE, shade, tint, drawShackle } from '../renderer/ToyStyle.js';
@@ -83,12 +83,50 @@ function sprite(path, w = null) {
 
 // ── The colour world: shared with the world-complete ceremony ─────────────────
 
-/** A map page's baked backdrop (the road, trees and plots). */
-export function mapScene(theme, page, w, h) {
+// Black-and-white copies of the map art, made ONCE per image on a canvas (a live colour filter
+// would run every frame on the whole screen: too heavy for small phones). Cached; only a few of the
+// big page backdrops are kept, the house sprites are small.
+const _greyTex = new Map();
+const MAX_GREY_PAGES = 3;
+export function greyTexture(tex) {
+  const src = tex?.source?.resource;
+  const key = tex?.source?.uid;
+  if (!src || key == null || typeof document === 'undefined') return null;
+  const hit = _greyTex.get(key);
+  if (hit && !hit.destroyed) return hit;
+  try {
+    const w = src.width, h = src.height;
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const x = c.getContext('2d', { willReadFrequently: true });
+    x.drawImage(src, 0, 0);
+    const img = x.getImageData(0, 0, w, h), d = img.data;
+    // Luminance, a touch brighter so it reads as faded rather than dark.
+    for (let i = 0; i < d.length; i += 4) {
+      const l = Math.min(255, (0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]) * 1.12);
+      d[i] = d[i + 1] = d[i + 2] = l;
+    }
+    x.putImageData(img, 0, 0);
+    const g = Texture.from(c);
+    g._bigGrey = w * h > 400_000;
+    if (g._bigGrey) {
+      const big = [..._greyTex.entries()].filter(([, t]) => t._bigGrey);
+      if (big.length >= MAX_GREY_PAGES) { const [k, t] = big[0]; _greyTex.delete(k); t.destroy(true); }
+    }
+    _greyTex.set(key, g);
+    return g;
+  } catch {
+    return null;   // unreadable image: the caller falls back to the colour filter
+  }
+}
+
+/** A map page's baked backdrop (the road, trees and plots); `grey` = its black-and-white copy. */
+export function mapScene(theme, page, w, h, grey = false) {
   const c = new Container();
   const bg = sprite(`sprites/designed/map-${theme}.png`);
-  if (bg) { bg.anchor.set(0); bg.width = w; bg.height = h; c.addChild(bg); }
-  else { const g = new Graphics(); g.rect(0, 0, w, h).fill(0x3A6B3A); c.addChild(g); }
+  if (bg) {
+    if (grey) { const gt = greyTexture(bg.texture); if (gt) bg.texture = gt; else bg.filters = [greyFilter()]; }
+    bg.anchor.set(0); bg.width = w; bg.height = h; c.addChild(bg);
+  } else { const g = new Graphics(); g.rect(0, 0, w, h).fill(grey ? 0x6A6A6A : 0x3A6B3A); c.addChild(g); }
   return c;
 }
 
@@ -97,14 +135,15 @@ export function mapScene(theme, page, w, h) {
  * in black and white before: always whole, never cut by the paint edge. Returns { layer, byLevel }.
  */
 export function mapHouses(theme, page, wonCount) {
-  const layer = new Container(), byLevel = new Map(), grey = [greyFilter()];
+  const layer = new Container(), byLevel = new Map();
   const nodes = mapNodes(page), first = nodes[0]?.levelId ?? 1;
   for (const n of [...nodes].sort((a, b) => a.plotY - b.plotY)) {
     const s = sprite(`sprites/designed/repair-${theme}-2-${n.levelId % 3}.png`, 150);
     if (!s) continue;
     s.x = n.plotX; s.y = n.plotY + 1;
-    s._greyFilters = grey;
-    if (n.levelId - first >= wonCount) s.filters = grey;
+    s._colourTex = s.texture;
+    s._greyTex = greyTexture(s.texture);
+    if (n.levelId - first >= wonCount) colourHouse(s, 0);
     layer.addChild(s);
     byLevel.set(n.levelId, s);
   }
@@ -114,7 +153,8 @@ export function mapHouses(theme, page, wonCount) {
 /** Turn a house to colour with a little pop (call each frame with k: 0 -> 1). */
 export function colourHouse(s, k) {
   if (!s || s.destroyed) return;
-  s.filters = k > 0 ? [] : s._greyFilters;
+  if (s._greyTex) s.texture = k > 0 ? s._colourTex : s._greyTex;
+  else s.filters = k > 0 ? [] : [greyFilter()];
   s._base ??= s.scale.x;
   const pop = k > 0 && k < 1 ? Math.sin(Math.PI * k) * 0.18 : 0;
   s.scale.set(s._base * (1 + pop));
@@ -302,7 +342,13 @@ export class LevelSelectScreen {
     if (!g || g.destroyed) return;
     this._coverage = p;
     const any = drawColourMask(g, this._page, p);
-    if (this._colourLayer) this._colourLayer.visible = any;   // a fully grey page draws no colour copy
+    const L = this._colourLayer;
+    if (!L) return;
+    L.visible = any;                                     // a fully grey page draws no colour copy
+    const full = p >= mapNodes(this._page).length;       // a fully won page needs no mask (and no grey)
+    L.mask = full ? null : g;
+    g.visible = !full;
+    // (The grey layer stays: its backdrop is the map's tap catcher.)
   }
 
   // The paint bomb: falls onto the level just won, bursts into paint drops, and the colour flows
@@ -387,8 +433,7 @@ export class LevelSelectScreen {
     this._cityAnim = null;
 
     // The page in black and white, and in colour on top where it is won (mapColour.js).
-    const grey = mapScene(world.theme, this._page, w, h);
-    grey.filters = [greyFilter()];
+    const grey = mapScene(world.theme, this._page, w, h, true);
     this._container.addChild(grey);
     this._colourLayer = mapScene(world.theme, this._page, w, h);
     this._container.addChild(this._colourLayer);

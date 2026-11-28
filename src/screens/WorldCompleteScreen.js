@@ -17,7 +17,7 @@ import { uiIcon, boosterIcon } from '../renderer/UIIcon.js';
 import { panel, ribbon, button, titleText, bodyText, GOLD } from '../renderer/PremiumUI.js';
 import { INK, WHITE } from '../renderer/ToyStyle.js';
 import { ConfettiSystem } from './WinScreen.js';
-import { mapScene, mapHouses, colourHouse, greyFilter, drawColourMask } from './LevelSelectScreen.js';
+import { mapScene, mapHouses, colourHouse, drawColourMask } from './LevelSelectScreen.js';
 import { mapNodes } from './levelMapLayout.js';
 
 const _B = import.meta.env.BASE_URL;
@@ -95,8 +95,7 @@ export class WorldCompleteScreen {
     const nodes = mapNodes(world.page);
     this._nLevels = nodes.length;
     this._lastNode = nodes[nodes.length - 1];
-    const grey = mapScene(world.theme, world.page, this._w, this._h);
-    grey.filters = [greyFilter()];
+    const grey = mapScene(world.theme, world.page, this._w, this._h, true);
     this._colourScene = mapScene(world.theme, world.page, this._w, this._h);
     this._colourMaskG = new Graphics();
     this._colourScene.mask = this._colourMaskG;

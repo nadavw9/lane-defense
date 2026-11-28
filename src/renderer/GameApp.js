@@ -1527,7 +1527,7 @@ async function main() {
       },
       audio,
       weeklyLevels: weeklyPlaylist().levels,
-      cityAnim: _pendingCityAnim,   // §3e repair pop (consumed once, then cleared)
+      cityAnim: _pendingCityAnim,   // the paint bomb on the level just won for the first time (consumed once)
       drive,                        // your car drives from the level just won to the next one
       // ...then the next level's card opens on its own — unless the race card is due: it opens at the
       // end of the drive instead (its PLAY NEXT LEVEL leads on), so two cards never stack.
@@ -1809,6 +1809,7 @@ async function main() {
   // marks the world as celebrated, then hands over to `then` (the map, usually with the drive).
   function _showWorldComplete({ world, next }, then) {
     progress.markSeenUnlock(`world_${world.page}`);
+    _pendingCityAnim = null;   // the ceremony already paints the last level and floods the world
     const reward = worldReward(next);
     progress.setCoins(progress.coins + reward.coins);
     progress.addEarnedCoins(reward.coins);
@@ -1879,11 +1880,8 @@ async function main() {
     } else {
       const levelId = levelManager.levelNumber;
       const stars   = calcStars(gs);
-      // §3e City Repair: a win repairs the level's building (→ repaired). Capture
-      // the PRIOR state first — if it actually changed (prior !== 2), the next
-      // level-select entry plays the brief repair pop; a replay-win (2→2) is silent.
-      const bId       = progress.buildingForLevel(levelId);
-      const priorCity = progress.getCityState()[String(bId)] ?? 0;
+      // The colour world (2026-11-28): a FIRST win paints the map up to this level; the next
+      // level-select entry drops the paint bomb on it (a replay win is silent).
       const raceWasUnlocked = raceUnlocked(progress.unlockedLevel);
       const firstClear = progress.getStars(levelId) === 0;
       progress.recordWin(levelId, stars);
@@ -1896,8 +1894,7 @@ async function main() {
         const rows = raceStandings(raceOut.race);
         winRace = { wins: raceOut.race.wins, place: raceOut.race.result?.place ?? (rows.findIndex(r => r.you) + 1) };
       }
-      progress.repairBuilding(bId);
-      if (priorCity !== 2) _pendingCityAnim = { building: bId, prior: priorCity };
+      if (firstClear) _pendingCityAnim = { building: levelId };
 
       // Weekly playlist bonus: +15 coins for winning a featured level this week.
       const { levels: featuredLevels, weekKey: wk } = weeklyPlaylist();
@@ -1999,7 +1996,6 @@ async function main() {
     if (!currentLevelIsDaily) {
       const lvl = levelManager.levelNumber;
       progress.recordLoss(lvl);
-      progress.damageBuilding(progress.buildingForLevel(lvl));
       _raceAttempt(false);
     }
   }

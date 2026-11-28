@@ -176,11 +176,11 @@ export const FRAME_URLS = ['win-burst', 'lose-frame'].map(n => `${_B}sprites/ui/
 export const TRAFFIC_LIGHT_URLS = ['red', 'green'].map(s => `${_B}sprites/designed/traffic-light-${s}.png`);
 
 
-// Level map (2026-09-28): one baked background per world page + the city-repair
-// buildings in three states (rubble / scaffold / repaired) × three variants.
+// Level map (2026-09-28): one baked background per world page + the built house in three
+// variants (the colour world, 2026-11-28, shows every house built: grey until its level is won).
 export const MAP_URLS = [
   ...WORLD_THEMES.map(t => `${_B}sprites/designed/map-${t}.png`),
-  ...WORLD_THEMES.flatMap(t => [0, 1, 2].flatMap(st => [0, 1, 2].map(v => `${_B}sprites/designed/repair-${t}-${st}-${v}.png`))),
+  ...WORLD_THEMES.flatMap(t => [0, 1, 2].map(v => `${_B}sprites/designed/repair-${t}-2-${v}.png`)),
 ];
 
 // V2 intro art shown on the level card.

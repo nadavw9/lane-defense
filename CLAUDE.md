@@ -11,6 +11,27 @@ An approved 3-workstream master plan is in progress (WS1 testing DONE → WS2 UI
 Route mechanical spec-execution to cheaper models; reserve Fable/Opus for design judgment
 (playbook §2).
 
+### THE COLOUR WORLD (2026-11-28, branch `feat/colour-world`) — replaces City Repair, read first
+
+Owner: "the building repair at the end of each level is not understood". Every map page starts in
+black and white; each level WON paints the map up to it; the world's last level floods the whole
+map with colour ("COLOR RESTORED!") before the world-complete trophy and gift. Look approved from a
+concept page (Downloads\Traffic-Bomb-World-Colour-Concept).
+- Geometry is pure: `src/screens/mapColour.js` (`colouredCount(page, isWon)` = won levels from the page
+  start, `colourRegion(page, p)` rects + paint blobs for coverage p in [0, n], fractional p = paint
+  mid-flow). `tests/map-colour.test.js` pins: empty at 0, whole page at n, won nodes + their house
+  plots coloured, next node grey, and paint only spreads as p rises (no splash ever disappears).
+- `LevelSelectScreen`: `mapScene` (backdrop) twice, grey (`greyFilter`) under colour masked by
+  `drawColourMask`; `mapHouses` puts a BUILT house on every plot, whole, grey until its level is
+  won (a house is never cut by the paint edge). A first win (`cityAnim = { building: levelId }`, set
+  in GameApp only on `firstClear`) drops a paint bomb on the node, bursts paint drops and flows the
+  colour (`PAINT_DROP` + `PAINT_FLOW`); the car drive waits (`D.delay`). A tap lands it (`_finishPaint`).
+- `WorldCompleteScreen` phase `'colour'` first (last paint, flood circle from the last node, title),
+  then `'complete'` as before; `_showWorldComplete` clears the map's paint so it does not play twice.
+- Win screen row is `COLOR RESTORED` (the level's house, grey -> colour pop). Losses no longer
+  damage anything (`damageBuilding` call removed). `cityState` stays in the save, unread by the map.
+- Review: `scripts/_colour-shots.mjs` (map, paint frames, win row, world finale).
+
 ### FIRST BREACH LOSES + REACHABLE STARS (2026-11-26, branch `feat/no-barriers`) — read first
 
 Owner (device play): "a first car passing the finish doesn't fail the level, that seems weird and not

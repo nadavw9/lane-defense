@@ -17,6 +17,16 @@ import {
 
 const NEW_WORLD = (w) => Number(w.slice(5)) > 3;
 const HEDGE = { world1: 0x3F8F3E, world4: 0xD8B27C, world5: 0xF2F7FB };
+// Toy Town map (owner, 2026-11-28: "the whole neighbourhood a bit more colourful, not only this
+// green"): blossom trees, bright roofs and pastel walls, so the colour that comes back is worth it.
+const BLOSSOM = [
+  [0xFF9EC4, 0xFF7FB0, 0xFFB8D6, 0xF56FA3],   // cherry pink
+  [0xC9A2FF, 0xB084F5, 0xD8BCFF, 0x9F70EC],   // lilac
+  [0xFFD04A, 0xFFB52B, 0xFFE07A, 0xF5A623],   // golden
+  [0xFF7A4A, 0xF5603A, 0xFF9966, 0xE84F2E],   // autumn orange
+];
+const BRIGHT_ROOFS = [0xE8453C, 0x2F7FE0, 0xF2B41E, 0x8B4FE0, 0x22A88F, 0xF07A2A];
+const PASTEL_WALLS = [0xFFF1D6, 0xFFE0E8, 0xDDEEFF, 0xFFF6C2, 0xE6F7E0];
 const WALL = { world1: 0xEFDCC0, world2: 0xC9C4BA, world3: 0x3E4258, world4: 0xF0D2A0, world5: 0xA8744A, world6: 0xC9D3DC, world7: 0x3E3066 };
 
 function ribbon(points, width, mat, y, uvLen = 0) {
@@ -167,12 +177,13 @@ export function buildMapHD(theme, seed, { W, H, S, road, nodes, plots, tilt }) {
       else if (p < 0.78) { rad = 0.45; obj = potFor(theme, T, r, 1.2); }
       else { rad = 1.5; obj = townHouse(T, r, 2.2, 1.8, 1.0 + r() * 0.5, 1, townOpts(theme)); }
     } else if (theme === 'world1') {
-      if (p < 0.42) { rad = 0.75; obj = tree(T, r, 0.9 + r() * 0.35); }
-      else if (p < 0.58) { rad = 0.6; obj = pine(T, r, 1 + r() * 0.3); }
-      else if (p < 0.72) { rad = 0.5; obj = bush(T, r, 1.2); }
-      else if (p < 0.82) { rad = 0.8; obj = flowerBed(T, r, 1.2, 0.8); }
-      else if (p < 0.9) { rad = 0.45; obj = planterPot(T, r, 1.2); }
-      else { rad = 1.5; obj = townHouse(T, r, 2.2, 1.8, 1.0 + r() * 0.5, 1); }
+      if (p < 0.26) { rad = 0.75; obj = tree(T, r, 0.9 + r() * 0.35); }
+      else if (p < 0.46) { rad = 0.75; obj = tree({ ...T, leaf: pick(r, BLOSSOM) }, r, 0.9 + r() * 0.35); }
+      else if (p < 0.55) { rad = 0.6; obj = pine(T, r, 1 + r() * 0.3); }
+      else if (p < 0.63) { rad = 0.5; obj = bush(T, r, 1.2); }
+      else if (p < 0.79) { rad = 0.8; obj = flowerBed(T, r, 1.2, 0.8); }
+      else if (p < 0.86) { rad = 0.45; obj = planterPot(T, r, 1.2); }
+      else { rad = 1.5; obj = townHouse(T, r, 2.2, 1.8, 1.0 + r() * 0.5, 1, { roof: pick(r, BRIGHT_ROOFS), wall: pick(r, PASTEL_WALLS) }); }
     } else if (fam === 'yard') {
       if (p < 0.34) {
         // A stacked container yard (2–3 boxes, some double-height).
@@ -224,9 +235,9 @@ export function buildRepairHD(theme, state, variant) {
     }
     if (theme === 'world1') {
       const styles = [
-        { style: 'pitched', roof: 0xB5654A, wall: 0xF3E6CF },
-        { style: 'flat', roof: 0x8A9A84, wall: 0xEFDCC0, kit: 0.9 },
-        { style: 'pitched', roof: 0x6F7F90, wall: 0xE6E9EC },
+        { style: 'pitched', roof: 0xE8453C, wall: 0xFFF1D6 },
+        { style: 'flat', roof: 0x8A9A84, wall: 0xFFE0E8, kit: 0.9 },
+        { style: 'pitched', roof: 0x2F7FE0, wall: 0xFFF6C2 },
       ];
       const hs = townHouse(T, rng(variant * 31 + 5), w, d, 1.15, 1, styles[variant % 3]);
       const grp = new THREE.Group(); grp.add(hs);

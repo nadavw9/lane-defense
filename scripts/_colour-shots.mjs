@@ -42,7 +42,9 @@ await session(6, async (p, shot) => {
   await shot('3-paint-bomb-falling', 150);
   await shot('4-paint-splash', 380);
   await shot('5-paint-flowing', 350);
-  await shot('6-paint-done', 1600);
+  await shot('6-paint-done', 700);
+  await shot('6b-car-driving', 900);
+  await shot('6c-car-arrived', 4000);
 });
 // 3. Win level 15: the world finale.
 await session(14, async (p, shot) => {

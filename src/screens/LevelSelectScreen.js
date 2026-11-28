@@ -414,11 +414,20 @@ export class LevelSelectScreen {
       this._drawColour(won);
     }
 
+    // While the car drives there, the level it drives to still looks locked: it opens (with a pop)
+    // as the car pulls in, not before the level just won has had its moment (owner, 2026-11-28).
+    const driving = this._drive && !this._drive.done;
+    let lockedNext = null;
     for (const n of nodes) {
       const stars = p.getStars(n.levelId);
       const open = n.levelId <= unlocked;
       const isNext = n.levelId === unlocked && stars === 0;
-      this._node(n, { stars, open, isNext, accent, tier: levelDifficulty(n.levelId), weekly: this._weeklyLevels.includes(n.levelId) });
+      const tier = levelDifficulty(n.levelId), weekly = this._weeklyLevels.includes(n.levelId);
+      if (driving && isNext) {
+        this._node(n, { stars: 0, open: false, isNext: false, accent, tier, weekly });
+        lockedNext = this._container.children[this._container.children.length - 1];
+      }
+      this._node(n, { stars, open, isNext, accent, tier, weekly });
     }
 
     // Your car: driving (after a win), or parked above the level to play next — it is the
@@ -431,7 +440,10 @@ export class LevelSelectScreen {
       if (D.t < D.delay && D.leg === 0) this._parkCar(D.startUp.x, D.startUp.y);
       else this._placeCar(polyAt(D.legs[D.leg].pts, D.d));
       // The next node's "play me" ring waits for the car.
-      if (this._current) { this._pendingNext = this._current; this._hideCurrent(this._current); this._current = null; }
+      if (this._current) {
+        this._current.locked = lockedNext;
+        this._pendingNext = this._current; this._hideCurrent(this._current); this._current = null;
+      }
       if (bg) bg.on('pointerdown', () => this._skipDrive());
     } else {
       const parkAt = Math.min(LEVEL_COUNT, unlocked);
@@ -443,9 +455,11 @@ export class LevelSelectScreen {
     if (this._paint) this._container.addChild(this._paint.fx);   // the paint bomb flies over everything
   }
 
-  _hideCurrent(cur) { cur.ring.visible = false; cur.marker.visible = false; }
+  _hideCurrent(cur) { cur.ring.visible = false; cur.marker.visible = false; if (cur.locked) cur.node.visible = false; }
   _showCurrent(cur) {
-    cur.ring.visible = true; cur.marker.visible = true;
+    cur.ring.visible = true; cur.marker.visible = true; cur.node.visible = true;
+    if (cur.locked && !cur.locked.destroyed) cur.locked.destroy({ children: true });
+    cur.locked = null;
     this._current = cur;
     cur.node.scale.set(1.25);
   }

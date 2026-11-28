@@ -1,6 +1,9 @@
 // WorldCompleteScreen — the end-of-world ceremony (rules: src/game/worldComplete.js).
 //
 // Plays after the normal win screen of a world's last level, on NEXT, once per world:
+//   0. COLOUR    the colour world (2026-11-28): the finished world's map, black and white past the
+//                last level, takes its last paint and then floods with colour from that level out
+//                to the whole map: "COLOR RESTORED!". Taps (after MIN_HOLD) or ~3 s move on.
 //   1. COMPLETE  the finished world's map behind a trophy in gold rays, "WORLD n COMPLETE!",
 //                the world's stars counting up, and a gift the player taps open.
 //   2. OPENED    the gift bursts into its coins and boosters (already credited by the caller),
@@ -14,9 +17,14 @@ import { uiIcon, boosterIcon } from '../renderer/UIIcon.js';
 import { panel, ribbon, button, titleText, bodyText, GOLD } from '../renderer/PremiumUI.js';
 import { INK, WHITE } from '../renderer/ToyStyle.js';
 import { ConfettiSystem } from './WinScreen.js';
+import { mapScene, mapHouses, colourHouse, greyFilter, drawColourMask } from './LevelSelectScreen.js';
+import { mapNodes } from './levelMapLayout.js';
 
 const _B = import.meta.env.BASE_URL;
 const MIN_HOLD = 0.4;
+const PAINT_LAST = 0.8;    // s: the last level's paint flows in
+const FLOOD = 0.9;         // s: then colour floods the whole map from that level
+const COLOUR_HOLD = 3.1;   // s: the colour moment moves on by itself
 const BOOSTER_ICON = { bombs: ['bomb', '💣'], freeze: ['freeze', '❄'], colorChange: ['colorchange', '🎨'] };
 const CONFETTI = [0xFF3D3D, 0x2F8CFF, 0x2FCC55, 0xFFD42A, 0xA35CFF, 0xFF8A1C];
 
@@ -39,7 +47,7 @@ export class WorldCompleteScreen {
    */
   constructor(stage, appW, appH, o) {
     this._o = o; this._w = appW; this._h = appH;
-    this._t = 0; this._phaseT = 0; this._phase = 'complete';
+    this._t = 0; this._phaseT = 0; this._phase = o.world?.page ? 'colour' : 'complete';
     this._gone = false;
     this._root = new Container();
     this._root.eventMode = 'static';
@@ -48,7 +56,8 @@ export class WorldCompleteScreen {
 
     this._bgLayer = new Container();
     this._root.addChild(this._bgLayer);
-    this._setMap(o.world.theme);
+    if (this._phase === 'colour') this._buildColour();
+    else this._setMap(o.world.theme);
     // The map stays recognisable but quiet: a deep indigo wash, darker at the top and bottom.
     const shade = new Graphics();
     shade.rect(0, 0, appW, appH).fill({ color: 0x120F30, alpha: 0.66 });
@@ -58,6 +67,8 @@ export class WorldCompleteScreen {
       shade.rect(0, appH - (i + 1) * 14, appW, 14).fill({ color: 0x120F30, alpha: a * 3 });
     }
     this._root.addChild(shade);
+    this._shade = shade;
+    if (this._phase === 'colour') shade.alpha = 0;
 
     this._content = new Container();
     this._root.addChild(this._content);
@@ -65,9 +76,82 @@ export class WorldCompleteScreen {
     this._root.addChild(this._fx);
     this._confetti = new ConfettiSystem(this._fx, appW, appH);
 
+    if (this._phase === 'colour') {
+      this._root.on('pointertap', () => this._toComplete());
+    } else {
+      this._startComplete();
+    }
+  }
+
+  _startComplete() {
     this._buildComplete();
-    o.audio?.play('win_fanfare');
+    this._o.audio?.play('win_fanfare');
     this._confetti.burstUp(40, CONFETTI);
+  }
+
+  // ── 0. COLOR RESTORED ───────────────────────────────────────────────────────
+  _buildColour() {
+    const { world } = this._o;
+    const nodes = mapNodes(world.page);
+    this._nLevels = nodes.length;
+    this._lastNode = nodes[nodes.length - 1];
+    const grey = mapScene(world.theme, world.page, this._w, this._h);
+    grey.filters = [greyFilter()];
+    this._colourScene = mapScene(world.theme, world.page, this._w, this._h);
+    this._colourMaskG = new Graphics();
+    this._colourScene.mask = this._colourMaskG;
+    const houses = mapHouses(world.theme, world.page, this._nLevels - 1);
+    this._lastHouse = houses.byLevel.get(this._lastNode.levelId);
+    this._bgLayer.addChild(grey, this._colourScene, this._colourMaskG, houses.layer);
+    drawColourMask(this._colourMaskG, world.page, this._nLevels - 1);
+
+    // The title on a dark band, so it reads over the busy map.
+    this._colourTitle = new Container();
+    const band = new Graphics();
+    band.roundRect(-172, -36, 344, 72, 36).fill({ color: 0x17143A, alpha: 0.88 }).stroke({ color: GOLD, width: 3 });
+    this._colourTitle.addChild(band, titleText('COLOR RESTORED!', 32, GOLD));
+    this._colourTitle.x = this._w / 2; this._colourTitle.y = 150;
+    this._colourTitle.scale.set(0);
+    this._root.addChild(this._colourTitle);
+  }
+
+  _updateColour() {
+    const t = this._phaseT, n = this._nLevels, g = this._colourMaskG;
+    if (!g || g.destroyed) return;
+    if (t < PAINT_LAST) {
+      const k = t / PAINT_LAST, e = 1 - Math.pow(1 - k, 3);
+      drawColourMask(g, this._o.world.page, n - 1 + 0.999 * e);
+      colourHouse(this._lastHouse, Math.max(0, Math.min(1, (k - 0.45) / 0.4)));
+      return;
+    }
+    colourHouse(this._lastHouse, 1);
+    const k = Math.min(1, (t - PAINT_LAST) / FLOOD), e = k * k * (3 - 2 * k);
+    drawColourMask(g, this._o.world.page, n - 0.001);
+    g.circle(this._lastNode.x, this._lastNode.y, 30 + e * 1000).fill(0xFFFFFF);
+    if (k >= 1 && !this._restored) {
+      this._restored = true;
+      this._colourScene.mask = null;
+      g.visible = false;
+      this._o.audio?.play('star_earn');
+      this._confetti.burstUp(46, CONFETTI);
+    }
+    if (this._colourTitle && !this._colourTitle.destroyed) {
+      const q = Math.max(0, Math.min(1, (t - PAINT_LAST - FLOOD * 0.6) / 0.45));
+      this._colourTitle.scale.set(easeOutBack(q) * (1 + 0.03 * Math.sin(this._t * 3)));
+    }
+    if (t >= COLOUR_HOLD) this._toComplete();
+  }
+
+  /** Leave the colour moment: the map stays coloured, the shade comes down, the trophy plays. */
+  _toComplete() {
+    if (this._phase !== 'colour' || this._phaseT < MIN_HOLD || this._gone) return;
+    this._phase = 'complete'; this._phaseT = 0; this._t = 0;
+    if (this._colourScene && !this._colourScene.destroyed) this._colourScene.mask = null;
+    if (this._colourMaskG && !this._colourMaskG.destroyed) this._colourMaskG.visible = false;
+    colourHouse(this._lastHouse, 1);
+    if (this._colourTitle && !this._colourTitle.destroyed) this._colourTitle.destroy();
+    this._shadeIn = true;
+    this._startComplete();
   }
 
   get phase() { return this._phase; }
@@ -240,7 +324,8 @@ export class WorldCompleteScreen {
   /** Back key: one step forward (open the gift, show the next world, go). */
   skip() {
     this._phaseT = Math.max(this._phaseT, MIN_HOLD);
-    if (this._phase === 'complete') this._open();
+    if (this._phase === 'colour') this._toComplete();
+    else if (this._phase === 'complete') this._open();
     else if (this._phase === 'opened') this._reveal();
     else this._finish();
   }
@@ -249,6 +334,11 @@ export class WorldCompleteScreen {
     if (this._gone) return false;
     this._t += dt; this._phaseT += dt;
     this._confetti.update(dt);
+    if (this._phase === 'colour') { this._updateColour(); return !this._gone; }
+    if (this._shadeIn && this._shade && !this._shade.destroyed) {
+      this._shade.alpha = Math.min(1, this._shade.alpha + dt / 0.45);
+      if (this._shade.alpha >= 1) this._shadeIn = false;
+    }
     if (this._fadeMap && !this._fadeMap.destroyed) {
       this._fadeMap.alpha = Math.min(1, this._fadeMap.alpha + dt / 0.6);
       if (this._fadeMap.alpha >= 1) this._fadeMap = null;

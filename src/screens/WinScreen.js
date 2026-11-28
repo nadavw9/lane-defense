@@ -8,7 +8,7 @@
 //   • "PERFECT DEFENSE!" header on 3-star clean win
 //   • 1.5s button lock prevents accidental dismissal during outro animations
 //   • NEXT LEVEL button gently pulses once active to invite the tap
-import { Container, Graphics, Text, Sprite, Assets, FillGradient } from 'pixi.js';
+import { Container, Graphics, Text, Sprite, Assets, FillGradient, ColorMatrixFilter } from 'pixi.js';
 import { uiIcon } from '../renderer/UIIcon.js';
 import { RACE_GOAL } from '../game/race.js';
 import { worldForLevel } from './levelMapLayout.js';
@@ -350,8 +350,9 @@ export class WinScreen {
     // corner at scaffold while the map showed the same building repaired.
     this._cityBldTarget = 2;
     y += ROW_H + ROW_GAP;
-    // City repair row: the building graphic animates rubble → scaffold → repaired.
-    this._statRow(px + 22, y, panelW - 44, ROW_H, 'CITY REPAIRED', '', 0xffcc00, { name: 'trophy', emoji: '🏆' });
+    // Colour world row (2026-11-28): the level's house turns from black and white to colour, the
+    // same paint the map shows when it opens.
+    this._statRow(px + 22, y, panelW - 44, ROW_H, 'COLOR RESTORED', '', 0xffcc00, { name: 'trophy', emoji: '🏆' });
     this._cityLevelId = typeof levelId === 'number' ? levelId : (gs.levelId ?? null);
     this._buildCityAnim(px + panelW - 22 - 58, y - 1);
     y += ROW_H + ROW_GAP;
@@ -556,9 +557,10 @@ export class WinScreen {
     g.clear();
     // The level's own baked building (the one the map shows), when it's loaded;
     // the little vector house otherwise.
+    // The colour world: always the built house; grey until the paint lands (state 2).
     const lv = this._cityLevelId;
     const tex = typeof lv === 'number'
-      ? Assets.get(`${import.meta.env.BASE_URL}sprites/designed/repair-${worldForLevel(lv).theme}-${state}-${lv % 3}.png`)
+      ? Assets.get(`${import.meta.env.BASE_URL}sprites/designed/repair-${worldForLevel(lv).theme}-2-${lv % 3}.png`)
       : null;
     if (tex) {
       if (!this._cityBldSprite) {
@@ -566,9 +568,12 @@ export class WinScreen {
         this._cityBldSprite.anchor.set(0.5, 0.62);
         this._cityBldSprite.x = 26; this._cityBldSprite.y = 20;
         this._cityBldGfx.parent.addChild(this._cityBldSprite);
+        this._cityBldGrey = new ColorMatrixFilter();
+        this._cityBldGrey.desaturate();
       }
       this._cityBldSprite.texture = tex;
       this._cityBldSprite.scale.set(80 / Math.max(tex.width, tex.height));   // pops out of the row a little: it is the reward
+      this._cityBldSprite.filters = state === 2 ? [] : [this._cityBldGrey];
       if (state === 2) this._cityBldPop = 0;
       return;
     }

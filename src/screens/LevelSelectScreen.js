@@ -2,17 +2,19 @@
 //
 // One page per game world (15 / 15 / 10 levels, levelMapLayout.js). Each page is
 // a baked 3D diorama (scripts/render-3d-sprites.mjs map) with the road running
-// through the level nodes; the city-repair building for every level stands on
-// its plot beside the road — rubble until the level is beaten, repaired after
-// (VISION: City Repair meta loop, persisted in ProgressManager cityState).
+// through the level nodes and a house on every level's plot beside the road.
+// The colour world (owner, 2026-11-28; replaced City Repair): the page is black and white
+// and every level won paints it up to that level (mapColour.js). A first win drops a paint
+// bomb on the level when the map opens and the colour flows up the road to it.
 //
 // Tapping an unlocked node calls onSelectLevel(levelId) — the level card
 // (PreLevelScreen) is the one popup; the old in-map popup is gone.
-import { Container, Graphics, Sprite, Assets, FillGradient } from 'pixi.js';
+import { Container, Graphics, Sprite, Assets, FillGradient, ColorMatrixFilter } from 'pixi.js';
 import { uiIcon } from '../renderer/UIIcon.js';
 import { ribbon, roundButton, titleText, bodyText, pill, GOLD, GOLD_DEEP } from '../renderer/PremiumUI.js';
 import { INK, WHITE, shade, tint, drawShackle } from '../renderer/ToyStyle.js';
 import { MAP_WORLDS, mapNodes, mapRoadPath, worldForLevel } from './levelMapLayout.js';
+import { colourRegion, colouredCount, blobPoints } from './mapColour.js';
 import { LEVEL_COUNT, levelDifficulty } from '../game/LevelManager.js';
 import { RACE_GOAL } from '../game/race.js';
 
@@ -22,7 +24,10 @@ const CAR_SPRITE = 'sprites/designed/car-orange-processed.png';   // "your car" 
 const CAR_LEN = 42;          // px, nose to tail
 const PARK_UP = NODE_R + 30; // the car waits ABOVE its node, nose down at it (where the arrow was)
 const DRIVE_SPEED = 230;     // px/s along the road
-const DRIVE_DELAY = 0.55;    // s: let the repaired building pop first
+const DRIVE_DELAY = 0.55;    // s: a beat on the won level before the car sets off
+const PAINT_DROP = 0.38;     // s: the paint bomb falls onto the level just won
+const PAINT_FLOW = 0.85;     // s: then the colour flows up the road to it
+const PAINT_COLOURS = [0xFF3D3D, 0xFF8A1C, 0xFFD42A, 0x2FCC55, 0x2F8CFF, 0xA35CFF];
 const HOP = 0.22;            // s to hop down onto the road / back up above the new node
 const ARRIVE_HOLD = 0.35;    // s on the new node before its level card opens
 
@@ -76,6 +81,63 @@ function sprite(path, w = null) {
   return s;
 }
 
+// ── The colour world: shared with the world-complete ceremony ─────────────────
+
+/** A map page's baked backdrop (the road, trees and plots). */
+export function mapScene(theme, page, w, h) {
+  const c = new Container();
+  const bg = sprite(`sprites/designed/map-${theme}.png`);
+  if (bg) { bg.anchor.set(0); bg.width = w; bg.height = h; c.addChild(bg); }
+  else { const g = new Graphics(); g.rect(0, 0, w, h).fill(0x3A6B3A); c.addChild(g); }
+  return c;
+}
+
+/**
+ * A built house on every level plot (back to front). A house is in colour once its level is won and
+ * in black and white before: always whole, never cut by the paint edge. Returns { layer, byLevel }.
+ */
+export function mapHouses(theme, page, wonCount) {
+  const layer = new Container(), byLevel = new Map(), grey = [greyFilter()];
+  const nodes = mapNodes(page), first = nodes[0]?.levelId ?? 1;
+  for (const n of [...nodes].sort((a, b) => a.plotY - b.plotY)) {
+    const s = sprite(`sprites/designed/repair-${theme}-2-${n.levelId % 3}.png`, 150);
+    if (!s) continue;
+    s.x = n.plotX; s.y = n.plotY + 1;
+    s._greyFilters = grey;
+    if (n.levelId - first >= wonCount) s.filters = grey;
+    layer.addChild(s);
+    byLevel.set(n.levelId, s);
+  }
+  return { layer, byLevel };
+}
+
+/** Turn a house to colour with a little pop (call each frame with k: 0 -> 1). */
+export function colourHouse(s, k) {
+  if (!s || s.destroyed) return;
+  s.filters = k > 0 ? [] : s._greyFilters;
+  s._base ??= s.scale.x;
+  const pop = k > 0 && k < 1 ? Math.sin(Math.PI * k) * 0.18 : 0;
+  s.scale.set(s._base * (1 + pop));
+}
+
+/** The black-and-white look of a page not yet won (a touch brighter, so it reads as faded, not dark). */
+export function greyFilter() {
+  const f = new ColorMatrixFilter();
+  f.desaturate();
+  f.brightness(1.12, true);
+  return f;
+}
+
+/** Draw the coloured region of a page at coverage p into a mask Graphics; false when it is empty. */
+export function drawColourMask(g, page, p) {
+  const reg = colourRegion(page, p);
+  g.clear();
+  for (const q of reg.rects) g.rect(q.x, q.y, q.w, q.h);
+  if (reg.rects.length) g.fill(0xFFFFFF);
+  for (const b of reg.blobs) g.poly(blobPoints(b)).fill(0xFFFFFF);
+  return reg.rects.length > 0 || reg.blobs.length > 0;
+}
+
 export class LevelSelectScreen {
   constructor(stage, appW, appH, progress,
     { onSelectLevel, onBack, onShop, onAchievements, audio, weeklyLevels = [], cityAnim = null, drive = null, onArrive = null, race = null, onRace = null }) {
@@ -89,7 +151,7 @@ export class LevelSelectScreen {
     this._cityAnim = cityAnim;
     this._t = 0;
     this._current = null;       // { node, marker } of the next level to play
-    this._repairAnims = [];
+    this._paint = null;         // the paint-bomb moment after a first win (see _build)
     const unlocked = progress.unlockedLevel ?? 1;
     // A drive starts on the page of the level just won (its building repairs there too).
     const focus = drive ? drive.from
@@ -121,7 +183,7 @@ export class LevelSelectScreen {
     }
     for (const l of legs) l.len = polyLen(l.pts);
     this._drive = {
-      legs, leg: 0, d: 0, t: 0, done: false, hold: 0, to,
+      legs, leg: 0, d: 0, t: 0, done: false, hold: 0, to, delay: DRIVE_DELAY,
       startUp: { x: a.x, y: a.y - PARK_UP }, endUp: { x: b.x, y: b.y - PARK_UP },
     };
   }
@@ -158,17 +220,18 @@ export class LevelSelectScreen {
     if (!D || D.done) return;
     const last = D.legs[D.legs.length - 1];
     if (this._page !== last.page) { D.leg = D.legs.length - 1; this._switch(last.page, true); }
-    D.leg = D.legs.length - 1; D.d = last.len; D.t = DRIVE_DELAY + HOP; D.upT = HOP;
+    D.leg = D.legs.length - 1; D.d = last.len; D.t = D.delay + HOP; D.upT = HOP;
+    this._finishPaint();
   }
 
   _updateDrive(dt) {
     const D = this._drive;
     if (!D || D.done || !this._car || this._car.destroyed) return;
     D.t += dt;
-    if (D.t < DRIVE_DELAY) { this._parkCar(D.startUp.x, D.startUp.y); return; }
+    if (D.t < D.delay) { this._parkCar(D.startUp.x, D.startUp.y); return; }
     const leg = D.legs[D.leg];
-    if (D.leg === 0 && D.t < DRIVE_DELAY + HOP) {       // hop down from above the node onto the road
-      const k = (D.t - DRIVE_DELAY) / HOP, e = k * k * (3 - 2 * k);
+    if (D.leg === 0 && D.t < D.delay + HOP) {       // hop down from above the node onto the road
+      const k = (D.t - D.delay) / HOP, e = k * k * (3 - 2 * k);
       const p = polyAt(leg.pts, 0);
       this._car.x = D.startUp.x + (p.x - D.startUp.x) * e;
       this._car.y = D.startUp.y + (p.y - D.startUp.y) * e - Math.sin(Math.PI * k) * 10;
@@ -229,16 +292,86 @@ export class LevelSelectScreen {
       this._current.ring.scale.set(1 + 0.20 * k);
       this._current.marker.y = this._current.baseY - 8 * Math.abs(Math.sin(this._t * 3.4));
     }
-    for (let i = this._repairAnims.length - 1; i >= 0; i--) {
-      const a = this._repairAnims[i];
-      a.t = Math.min(1, a.t + dt / 0.75);
-      a.prior.alpha = Math.max(0, 1 - a.t / 0.4);
-      const e = 1 - Math.pow(1 - a.t, 3);
-      const ov = a.t < 0.7 ? Math.sin(a.t / 0.7 * Math.PI) * 0.22 : 0;
-      a.next.scale.set(a.base * e * (1 + ov));
-      a.next.alpha = Math.min(1, a.t * 3);
-      if (a.t >= 1) { a.prior.destroy(); a.next.scale.set(a.base); this._repairAnims.splice(i, 1); }
+    this._updatePaint(dt);
+  }
+
+  // ── The colour world ─────────────────────────────────────────────────────────
+
+  _drawColour(p) {
+    const g = this._colourMask;
+    if (!g || g.destroyed) return;
+    this._coverage = p;
+    const any = drawColourMask(g, this._page, p);
+    if (this._colourLayer) this._colourLayer.visible = any;   // a fully grey page draws no colour copy
+  }
+
+  // The paint bomb: falls onto the level just won, bursts into paint drops, and the colour flows
+  // from the previous level up the road to this one.
+  _startPaint(node, from, to) {
+    const fx = new Container();
+    const bomb = new Container();
+    const ring = new Graphics();
+    PAINT_COLOURS.forEach((col, i) => {
+      const a0 = (i / PAINT_COLOURS.length) * Math.PI * 2, a1 = a0 + Math.PI * 2 / PAINT_COLOURS.length;
+      ring.moveTo(0, 0).arc(0, 0, 19, a0, a1).lineTo(0, 0).fill(col);
+    });
+    ring.circle(0, 0, 19).stroke({ color: INK, width: 2.5 });
+    bomb.addChild(ring);
+    const core = sprite('sprites/designed/booster-bomb.png', 30);
+    if (core) bomb.addChild(core);
+    fx.addChild(bomb);
+    const drops = PAINT_COLOURS.flatMap((col, i) => [0, 1].map(j => {
+      const d = new Graphics(); d.circle(0, 0, 8 + 3 * j).fill(col).stroke({ color: INK, width: 2 });
+      d.visible = false; fx.addChild(d);
+      return { d, a: (i * 2 + j) / 12 * Math.PI * 2 + 0.3 * j, v: 80 + 50 * j };
+    }));
+    const flash = new Graphics(); flash.circle(0, 0, 40).fill({ color: WHITE, alpha: 0.9 }); flash.visible = false;
+    fx.addChild(flash);
+    this._container.addChild(fx);
+    this._paint = { fx, bomb, drops, flash, x: node.x, y: node.y, from, to, t: 0, burst: false, level: node.levelId };
+    this._drawColour(from);
+  }
+
+  _updatePaint(dt) {
+    const P = this._paint;
+    if (!P) return;
+    if (P.fx.destroyed) { this._paint = null; return; }
+    P.t += dt;
+    if (P.t < PAINT_DROP) {
+      const k = P.t / PAINT_DROP;
+      P.bomb.x = P.x; P.bomb.y = P.y - 260 * (1 - k * k); P.bomb.rotation = k * 4;
+      return;
     }
+    if (!P.burst) {
+      P.burst = true;
+      P.bomb.visible = false;
+      this._callbacks.audio?.play('coin_collect');
+    }
+    const s = P.t - PAINT_DROP, k = Math.min(1, s / PAINT_FLOW);
+    for (const q of P.drops) {
+      const fly = 1 - Math.pow(1 - Math.min(1, s / 0.3), 2);
+      q.d.visible = s < 0.85;
+      q.d.x = P.x + Math.cos(q.a) * q.v * fly;
+      q.d.y = P.y + Math.sin(q.a) * q.v * fly + 90 * s * s;
+      q.d.alpha = s < 0.55 ? 1 : Math.max(0, 1 - (s - 0.55) / 0.3);
+    }
+    P.flash.visible = s < 0.25; P.flash.x = P.x; P.flash.y = P.y;
+    P.flash.scale.set(0.4 + s * 4); P.flash.alpha = Math.max(0, 0.9 - s * 3.6);
+    const e = 1 - Math.pow(1 - k, 3);
+    this._drawColour(P.from + (P.to - P.from) * e);
+    // The house turns to colour as the paint reaches it, with a pop.
+    colourHouse(this._houses?.get(P.level), Math.max(0, Math.min(1, (k - 0.45) / 0.4)));
+    if (k >= 1) this._finishPaint();
+  }
+
+  /** Land the paint at once (a tap mid-moment, or leaving the page). */
+  _finishPaint() {
+    const P = this._paint;
+    if (!P) return;
+    this._paint = null;
+    if (!P.fx.destroyed) P.fx.destroy({ children: true });
+    this._drawColour(P.to);
+    colourHouse(this._houses?.get(P.level), 1);
   }
 
   // ── Build ──────────────────────────────────────────────────────────────────
@@ -249,39 +382,52 @@ export class LevelSelectScreen {
     const unlocked = p.unlockedLevel ?? 1;
     const accent = ACCENT[world.theme];
 
-    const bg = sprite(`sprites/designed/map-${world.theme}.png`);
-    if (bg) { bg.anchor.set(0); bg.width = w; bg.height = h; this._container.addChild(bg); }
-    else { const g = new Graphics(); g.rect(0, 0, w, h).fill(0x3A6B3A); this._container.addChild(g); }
-    // Catch taps that miss a node (so nothing underneath reacts).
-    bg && (bg.eventMode = 'static');
-
     const nodes = mapNodes(this._page);
-    const city = p.getCityState();
     const anim = this._cityAnim;
     this._cityAnim = null;
 
-    // Buildings first (behind nodes), in back-to-front order for overlap.
-    for (const n of [...nodes].sort((a, b) => a.plotY - b.plotY)) {
-      const bId = p.buildingForLevel(n.levelId);
-      const state = city[String(bId)] ?? 0;
-      const variant = n.levelId % 3;
-      if (anim && anim.building === bId && anim.prior !== 2) {
-        const prior = this._building(world.theme, anim.prior, variant, n);
-        const next = this._building(world.theme, 2, variant, n);
-        const base = next.scale.x;
-        next.scale.set(0); next.alpha = 0;
-        this._repairAnims.push({ prior, next, base, t: 0 });
-        this._callbacks.audio?.play('coin_collect');
-      } else {
-        this._building(world.theme, state, variant, n);
-      }
+    // The page in black and white, and in colour on top where it is won (mapColour.js).
+    const grey = mapScene(world.theme, this._page, w, h);
+    grey.filters = [greyFilter()];
+    this._container.addChild(grey);
+    this._colourLayer = mapScene(world.theme, this._page, w, h);
+    this._container.addChild(this._colourLayer);
+    this._colourMask = new Graphics();
+    this._container.addChild(this._colourMask);
+    this._colourLayer.mask = this._colourMask;
+    // Catch taps that miss a node (so nothing underneath reacts).
+    const bg = grey.children[0];
+    bg && (bg.eventMode = 'static');
+
+    const won = colouredCount(this._page, id => (p.getStars(id) ?? 0) > 0);
+    const just = anim && typeof anim.building === 'number' ? anim.building : null;
+    const justNode = just != null && just === world.first + won - 1 ? nodes.find(k => k.levelId === just) : null;
+    // Houses (whole, never cut by the paint edge); the one just won stays grey until the paint lands.
+    const houses = mapHouses(world.theme, this._page, justNode ? won - 1 : won);
+    this._container.addChild(houses.layer);
+    this._houses = houses.byLevel;
+    if (justNode) {
+      // First win of this level: the paint bomb plays before the car sets off.
+      this._startPaint(justNode, won - 1, won);
+      if (this._drive && !this._drive.done && this._drive.t === 0) this._drive.delay = PAINT_DROP + PAINT_FLOW + 0.2;
+    } else {
+      this._drawColour(won);
     }
 
+    // While the car drives there, the level it drives to still looks locked: it opens (with a pop)
+    // as the car pulls in, not before the level just won has had its moment (owner, 2026-11-28).
+    const driving = this._drive && !this._drive.done;
+    let lockedNext = null;
     for (const n of nodes) {
       const stars = p.getStars(n.levelId);
       const open = n.levelId <= unlocked;
       const isNext = n.levelId === unlocked && stars === 0;
-      this._node(n, { stars, open, isNext, accent, tier: levelDifficulty(n.levelId), weekly: this._weeklyLevels.includes(n.levelId) });
+      const tier = levelDifficulty(n.levelId), weekly = this._weeklyLevels.includes(n.levelId);
+      if (driving && isNext) {
+        this._node(n, { stars: 0, open: false, isNext: false, accent, tier, weekly });
+        lockedNext = this._container.children[this._container.children.length - 1];
+      }
+      this._node(n, { stars, open, isNext, accent, tier, weekly });
     }
 
     // Your car: driving (after a win), or parked above the level to play next — it is the
@@ -291,10 +437,13 @@ export class LevelSelectScreen {
     const D = this._drive;
     if (D && !D.done) {
       this._car = this._makeCar();
-      if (D.t < DRIVE_DELAY && D.leg === 0) this._parkCar(D.startUp.x, D.startUp.y);
+      if (D.t < D.delay && D.leg === 0) this._parkCar(D.startUp.x, D.startUp.y);
       else this._placeCar(polyAt(D.legs[D.leg].pts, D.d));
       // The next node's "play me" ring waits for the car.
-      if (this._current) { this._pendingNext = this._current; this._hideCurrent(this._current); this._current = null; }
+      if (this._current) {
+        this._current.locked = lockedNext;
+        this._pendingNext = this._current; this._hideCurrent(this._current); this._current = null;
+      }
       if (bg) bg.on('pointerdown', () => this._skipDrive());
     } else {
       const parkAt = Math.min(LEVEL_COUNT, unlocked);
@@ -303,21 +452,16 @@ export class LevelSelectScreen {
     }
 
     this._header(world, accent);
+    if (this._paint) this._container.addChild(this._paint.fx);   // the paint bomb flies over everything
   }
 
-  _hideCurrent(cur) { cur.ring.visible = false; cur.marker.visible = false; }
+  _hideCurrent(cur) { cur.ring.visible = false; cur.marker.visible = false; if (cur.locked) cur.node.visible = false; }
   _showCurrent(cur) {
-    cur.ring.visible = true; cur.marker.visible = true;
+    cur.ring.visible = true; cur.marker.visible = true; cur.node.visible = true;
+    if (cur.locked && !cur.locked.destroyed) cur.locked.destroy({ children: true });
+    cur.locked = null;
     this._current = cur;
     cur.node.scale.set(1.25);
-  }
-
-  _building(theme, state, variant, n) {
-    const s = sprite(`sprites/designed/repair-${theme}-${state}-${variant}.png`, 150);
-    if (!s) return new Container();
-    s.x = n.plotX; s.y = n.plotY + 1;
-    this._container.addChild(s);
-    return s;
   }
 
   /** Screen position of a level's node on the current page (QA / dev hooks). */
@@ -507,7 +651,7 @@ export class LevelSelectScreen {
     this._pendingNext = null;
     this._container.removeChildren().forEach(c => c.destroy({ children: true }));
     this._current = null;
-    this._repairAnims = [];
+    this._paint = null;          // its sprites went with the old page
     this._build();
   }
 }

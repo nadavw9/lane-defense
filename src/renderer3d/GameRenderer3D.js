@@ -26,7 +26,7 @@ import { PostFX3D }      from './PostFX3D.js';
 import { ScorchMarks3D } from './ScorchMarks3D.js';
 import { Environment3D } from './Environment3D.js';
 import { Ambient3D }     from './Ambient3D.js';
-import { computeFrustum, PX_PER_WU } from './projection.js';
+import { computeFrustum, PX_PER_WU, screenXToWorldX } from './projection.js';
 import { isReducedMotion } from '../game/MotionPrefs.js';
 
 export class GameRenderer3D {
@@ -330,6 +330,11 @@ export class GameRenderer3D {
 
   /** A refused swap: the touched car shakes (Car3D.wiggle). */
   wiggleCar(car) { this._cars?.wiggle(car); }
+  /** CAR SWAP drag: the held car follows the finger (stage x) along its row; null lets it go. */
+  setSwapHold(car, stageX = null) { this._cars?.setSwapHold(car, stageX == null ? null : screenXToWorldX(stageX)); }
+  /** CAR SWAP drag: the car the held one would switch with slides over to the held car's lane, from
+   *  stage x `fromX` to `toX` (a preview); null slides it back. */
+  setSwapTarget(car, fromX = 0, toX = 0) { this._cars?.setSwapTarget(car, screenXToWorldX(fromX) - screenXToWorldX(toX)); }
 
   /** DEV proof helper: front car's current {x,y} mesh scale in a lane. */
   peekCarScale(laneIdx) { return this._cars?.peekFrontScale(laneIdx) ?? null; }

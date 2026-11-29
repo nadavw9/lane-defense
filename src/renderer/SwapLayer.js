@@ -1,14 +1,15 @@
 // SwapLayer — the 2D moments of the CAR SWAP (src/game/swap.js, 2026-11-29) over the road.
 // Nothing marks a swappable car at rest (owner rule: nothing on the board needs reading). Only:
-//   - the drag: a band from the touched car to the finger, green with a ring on a car it can trade with
-//   - the swap: a gold ring on both cars as they cross (the crossing itself is Car3D.swapGlide)
-//   - a refused touch (this turn's swap is spent): the swap arrows pop over the car, grey, and shake
+//   - the drag: the held car itself follows the finger (Car3D.setSwapHold); over a car it can switch
+//     with, the switch arrows pop above the two cars (owner, 29 Nov: no line between the cars, the
+//     arrows are enough; research: no game draws a line for a swap, the picked object moves)
+//   - the swap: the cars cross (Car3D.swapGlide) with a puff where each lands (GameRenderer3D.onSwap)
+//   - a refused touch (this turn's swap is spent): the switch arrows pop over the car, grey, and shake
 import { Container, Graphics } from 'pixi.js';
 import { getLaneScreenX } from './PositionRegistry.js';
 import { posToScreenY } from './roadGeometry.js';
 
-const GOLD = 0xFFC93C, INK = 0x1B1333, WHITE = 0xFFFFFF, GREEN = 0x2FCC55, GREY = 0x9A97A8;
-const DROP_T = 0.4;
+const INK = 0x1B1333, WHITE = 0xFFFFFF, GREEN = 0x2FCC55, GREY = 0x9A97A8;
 const REFUSE_T = 0.7;
 
 /** Two arrows, one over the other, pointing opposite ways: the swap. Centred on (x, y), width ~2s. */
@@ -29,22 +30,20 @@ export class SwapLayer {
     this._root = new Container();
     layer.addChild(this._root);
     this._fx = new Graphics();
-    this._band = new Graphics();
-    this._root.addChild(this._fx, this._band);
+    this._root.addChild(this._fx);
     this._posOf = posOf;
     this._last = new Map();    // car -> last known {x, y}
     this._drag = null;
-    this._drops = [];          // { a, b, t }
     this._refusals = [];       // { lane, car, t }
     this._t = 0;
   }
 
   setVisible(v) { this._root.visible = v; }
-  reset() { this._last.clear(); this._drag = null; this._drops.length = 0; this._refusals.length = 0; }
+  reset() { this._last.clear(); this._drag = null; this._dragTo = null; this._refusals.length = 0; }
   setDrag(info) { this._drag = info; }
 
-  /** The swap happened (GameLoop.swapCars said yes). */
-  onSwapped(laneA, carA, laneB, carB) { this._drops.push({ a: { lane: laneA, car: carA }, b: { lane: laneB, car: carB }, t: 0 }); }
+  /** The swap happened (GameLoop.swapCars said yes): the 3D crossing and puffs carry it. */
+  onSwapped() {}
   /** A car was touched with this turn's swap already spent. */
   onRefused(lane, car) { this._refusals.push({ lane, car, t: 0 }); }
 
@@ -59,31 +58,23 @@ export class SwapLayer {
 
   update(dt, gs) {
     this._t += dt;
-    const fx = this._fx, band = this._band;
-    fx.clear(); band.clear();
+    const fx = this._fx;
+    fx.clear();
     if (!gs || !gs.swapEnabled || gs.isOver) return;
 
-    // Drag: the band, green over a car it can trade with.
-    if (this._drag) {
-      const { from, to, pointer } = this._drag;
-      const a = this._pos(from.lane, from.car);
-      const end = to ? this._pos(to.lane, to.car) : pointer;
-      band.moveTo(a.x, a.y).lineTo(end.x, end.y).stroke({ color: INK, width: 10, alpha: 0.5 });
-      band.moveTo(a.x, a.y).lineTo(end.x, end.y).stroke({ color: to ? GREEN : WHITE, width: 5, alpha: to ? 1 : 0.85 });
-      band.circle(a.x, a.y, 16).stroke({ color: GOLD, width: 3 });
-      if (to) {
-        band.circle(end.x, end.y, 18 + 2 * Math.sin(this._t * 10)).stroke({ color: GREEN, width: 4 });
-        drawSwapArrows(band, (a.x + end.x) / 2, (a.y + end.y) / 2 - 22, 13, GREEN);
-      }
-    }
-
-    // Swapped: a gold ring on each car as they cross.
-    for (let i = this._drops.length - 1; i >= 0; i--) {
-      const d = this._drops[i]; d.t += dt;
-      const k = d.t / DROP_T;
-      if (k >= 1) { this._drops.splice(i, 1); continue; }
-      for (const q of [d.a, d.b]) { const p = this._pos(q.lane, q.car); fx.circle(p.x, p.y, 16 + 12 * k).stroke({ color: GOLD, width: 4 * (1 - k), alpha: 1 - k }); }
-    }
+    // Drag: the held car itself follows the finger (Car3D.setSwapHold). Over a car it can switch
+    // with, the switch arrows pop above the two cars, between their lanes. No line, no rings.
+    if (this._drag?.to) {
+      const { from, to } = this._drag;
+      const a = { x: getLaneScreenX(from.lane), y: this._pos(to.lane, to.car).y };
+      const b = this._pos(to.lane, to.car);
+      if (this._dragTo !== to.car) { this._dragTo = to.car; this._popT = 0; }
+      this._popT = Math.min(1, (this._popT ?? 1) + dt / 0.16);
+      const pop = 1 + 0.25 * Math.sin(Math.PI * this._popT);
+      const cx = (a.x + b.x) / 2, cy = Math.min(a.y, b.y) - 50;
+      fx.roundRect(cx - 27 * pop, cy - 19 * pop, 54 * pop, 38 * pop, 12 * pop).fill({ color: WHITE, alpha: 0.95 }).stroke({ color: INK, width: 3 });
+      drawSwapArrows(fx, cx, cy, 15 * pop, GREEN);
+    } else this._dragTo = null;
 
     // Refused: grey arrows pop over the car and shake (the swap is back next turn).
     for (let i = this._refusals.length - 1; i >= 0; i--) {

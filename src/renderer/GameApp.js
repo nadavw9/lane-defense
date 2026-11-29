@@ -2560,7 +2560,17 @@ async function main() {
         tutOrch.completeIfActive('car_swap');
         return true;
       },
-      onSwapDrag: (info) => swapLayer?.setDrag(info),
+      // The held car follows the finger along its row (clamped to the outer lanes); the car it
+      // would switch with slides over into the held car's lane as a preview. No line, no rings
+      // (owner, 29 Nov).
+      onSwapDrag: (info) => {
+        swapLayer?.setDrag(info);
+        if (!info) { gameRenderer3D.setSwapHold(null); gameRenderer3D.setSwapTarget(null); return; }
+        const ends = [getLaneScreenX(0), getLaneScreenX(gs.activeLaneCount - 1)];
+        const x = Math.max(Math.min(...ends), Math.min(Math.max(...ends), info.pointer.x));
+        gameRenderer3D.setSwapHold(info.from.car, x);
+        gameRenderer3D.setSwapTarget(info.to?.car ?? null, getLaneScreenX(info.from.lane), info.to ? getLaneScreenX(info.to.lane) : 0);
+      },
       onSwapRefused: (hit) => {
         swapLayer?.onRefused(hit.lane, hit.car);
         gameRenderer3D.wiggleCar?.(hit.car);

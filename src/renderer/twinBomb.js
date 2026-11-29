@@ -4,9 +4,9 @@
 // (Shooter3D), the bench, the drag ghost and the demo cards all show the same thing.
 //
 // The powerball PNG is a square with the ball filling ~50% of its width in the middle, so two
-// copies at 0.66 scale, 0.17 W either side of the centre, just touch.
+// copies at 0.8 scale, 0.17 W either side of the centre, overlap a little under the clamp.
 const INK = '#1B1333', CLAMP = '#FFC93C', CLAMP_LIT = '#FFE58A';
-const SCALE = 0.66, OFFSET = 0.17;
+const SCALE = 0.8, OFFSET = 0.17;
 
 function roundRect(ctx, x, y, w, h, r) {
   ctx.beginPath();
@@ -24,7 +24,7 @@ export function drawTwinBomb(ctx, img, W, H) {
   ctx.drawImage(img, W / 2 - W * OFFSET - w / 2, y, w, h);
   ctx.drawImage(img, W / 2 + W * OFFSET - w / 2, y, w, h);
   // The clamp: a short yellow band across the join, ink outline, a lit top edge.
-  const cw = W * 0.10, ch = H * 0.26, cx = (W - cw) / 2, cy = (H - ch) / 2, r = cw * 0.35;
+  const cw = W * 0.12, ch = H * 0.30, cx = (W - cw) / 2, cy = (H - ch) / 2, r = cw * 0.35;
   ctx.lineWidth = Math.max(2, W * 0.014);
   roundRect(ctx, cx, cy, cw, ch, r);
   ctx.fillStyle = CLAMP; ctx.fill();

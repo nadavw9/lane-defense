@@ -30,7 +30,7 @@ export const DEMO_SCENES = {
   },
   car_swap: {
     ribbon: 'NEW!', title: 'SWITCH CARS', sub: 'DRAG CAR TO CAR',
-    caption: 'Same row? Switch two cars. Line up one color: a double bomb takes both!',
+    caption: 'Same row? Switch two cars. Line up a color: a double bomb takes both!',
     scene: {
       // Lane 0 holds red then blue; lane 1 blue then red. Switch the two back cars: lane 0 is red,
       // red, and one DOUBLE red bomb takes both.

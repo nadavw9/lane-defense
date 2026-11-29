@@ -76,7 +76,7 @@ describe('swapping in the loop', () => {
     expect(loop.swapCars(0, a, 2, c)).toBe(true);
   });
 
-  it('refuses before the level that teaches it, mid-shot, paused and after the end', () => {
+  it('refuses before the level that teaches it, mid-shot and after the end (a paused loop takes it: the guided first swap pauses the game)', () => {
     const { gs, loop } = setup();
     const a = mk('Red', 3, 1), b = mk('Blue', 3, 1);
     gs.lanes[0].cars = [a]; gs.lanes[1].cars = [b];
@@ -86,9 +86,6 @@ describe('swapping in the loop', () => {
     loop._pendingShot = { shooter: shot('Red'), laneIdx: 0 };
     expect(loop.swapCars(0, a, 1, b)).toBe(false);
     loop._pendingShot = null;
-    loop.pause();
-    expect(loop.swapCars(0, a, 1, b)).toBe(false);
-    loop.resume();
     gs.isOver = true;
     expect(loop.swapCars(0, a, 1, b)).toBe(false);
     expect(gs.swapsLeft).toBe(1);
@@ -104,6 +101,14 @@ describe('swapping in the loop', () => {
     expect(gs.lanes[0].cars.includes(r1)).toBe(false);
     expect(gs.lanes[0].cars.includes(r2)).toBe(false);
     expect(gs.swapMultiKills).toBe(1);
+  });
+
+  it('the guided first swap pauses the game: the swap still goes through', () => {
+    const { gs, loop } = setup();
+    const a = mk('Red', 3, 1), b = mk('Blue', 3, 1);
+    gs.lanes[0].cars = [a]; gs.lanes[1].cars = [b];
+    loop.pause();
+    expect(loop.swapCars(0, a, 1, b)).toBe(true);
   });
 
   it('a continue gives the swap back', () => {

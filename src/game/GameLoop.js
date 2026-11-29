@@ -403,11 +403,13 @@ export class GameLoop {
 
   // SWAP (swap.js). The player dragged car A onto car B in the same row: they trade lanes. Free (no
   // turn passes), ONE per turn (`gs.swapsLeft`, refilled where a turn completes). Refused while a
-  // shot is travelling or the loop is paused, so a shot never lands on a car that moved under it.
+  // shot is travelling, so a shot never lands on a car that moved under it. A PAUSED loop takes it:
+  // the guided first swap (L6) pauses the game and is completed by this very swap; every other pause
+  // (menu, modal cards, tab hidden) blocks the board input before it gets here.
   // Returns true when the swap happened.
   swapCars(laneA, carA, laneB, carB) {
     const gs = this._gs;
-    if (!gs.swapEnabled || gs.isOver || this._paused || this._shotInFlight()) return false;
+    if (!gs.swapEnabled || gs.isOver || this._shotInFlight()) return false;
     if ((gs.swapsLeft ?? 0) <= 0) return false;
     if (!(gs.lanes[laneA]?.cars.includes(carA)) || !(gs.lanes[laneB]?.cars.includes(carB))) return false;
     if (!canSwap(gs.lanes, gs.activeLaneCount, carA, carB)) return false;

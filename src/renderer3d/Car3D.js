@@ -574,6 +574,9 @@ export class Car3D {
   // A refused swap (this turn's swap is spent): the car shakes in place for a moment.
   wiggle(car) { const e = this._live.get(car); if (e) e._wiggleT = 0; }
 
+  // Set gridRows so breach row (gridRows-1) is correct for danger aura.
+  setGridRows(gridRows) { this._breachRow = gridRows - 1; }
+
   setTheme(theme) {
     this._emissiveBoost = theme?.emissiveBoost ?? 0;
   }

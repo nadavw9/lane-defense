@@ -13,13 +13,14 @@ const REFUSE_T = 0.7;
 
 /** Two arrows, one over the other, pointing opposite ways: the swap. Centred on (x, y), width ~2s. */
 export function drawSwapArrows(g, x, y, s, color, alpha = 1) {
-  const w = s, h = s * 0.32, t = Math.max(2, s * 0.16), head = s * 0.34;
+  // Big heads, short shafts, the two arrows a clear gap apart: reads as "switch" at 20 px.
+  const w = s, h = s * 0.5, t = Math.max(2.5, s * 0.22), head = s * 0.7, o = 2.5;
   for (const [dy, dir] of [[-h, 1], [h, -1]]) {
-    const y0 = y + dy, tip = x + dir * w, tail = x - dir * w;
-    g.moveTo(tail, y0).lineTo(tip - dir * head * 0.6, y0).stroke({ color: INK, width: t + 4, alpha, cap: 'round' });
-    g.poly([tip, y0, tip - dir * head, y0 - head * 0.75, tip - dir * head, y0 + head * 0.75]).fill({ color: INK, alpha });
-    g.moveTo(tail, y0).lineTo(tip - dir * head * 0.6, y0).stroke({ color, width: t, alpha, cap: 'round' });
-    g.poly([tip - dir * 2, y0, tip - dir * (head - 2), y0 - head * 0.55, tip - dir * (head - 2), y0 + head * 0.55]).fill({ color, alpha });
+    const y0 = y + dy, tip = x + dir * w, tail = x - dir * w, base = tip - dir * head;
+    g.moveTo(tail, y0).lineTo(base, y0).stroke({ color: INK, width: t + 2 * o, alpha, cap: 'round' });
+    g.poly([tip + dir * o, y0, base - dir * o * 0.5, y0 - head * 0.6 - o, base - dir * o * 0.5, y0 + head * 0.6 + o]).fill({ color: INK, alpha });
+    g.moveTo(tail, y0).lineTo(base, y0).stroke({ color, width: t, alpha, cap: 'round' });
+    g.poly([tip, y0, base, y0 - head * 0.6, base, y0 + head * 0.6]).fill({ color, alpha });
   }
 }
 
@@ -92,8 +93,8 @@ export class SwapLayer {
       const p = this._pos(r.lane, r.car);
       const pop = Math.min(1, k * 5), fade = k > 0.7 ? (1 - k) / 0.3 : 1;
       const shake = Math.sin(r.t * 50) * 4 * (1 - k);
-      fx.circle(p.x + shake, p.y - 34, 17 * pop).fill({ color: WHITE, alpha: 0.9 * fade });
-      drawSwapArrows(fx, p.x + shake, p.y - 34, 10 * pop, GREY, fade);
+      fx.circle(p.x + shake, p.y - 36, 22 * pop).fill({ color: WHITE, alpha: 0.92 * fade }).stroke({ color: INK, width: 2, alpha: fade });
+      drawSwapArrows(fx, p.x + shake, p.y - 36, 13 * pop, GREY, fade);
     }
   }
 }

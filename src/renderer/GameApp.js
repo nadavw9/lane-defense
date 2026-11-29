@@ -3040,6 +3040,7 @@ async function main() {
       // pixel does nothing, which is how harnesses got stuck on the
       // "drag the bomb" screen with the loop paused underneath.
       dismissTutorial: () => { tutOrch?.dismiss?.(); return !gameLoop.paused; },
+      tutorialId: () => tutOrch?.activeId?.() ?? null,   // QA: which guided tutorial holds the board
       // Click NEXT / GOT IT on every centre card until none is left (QA bots).
       guideStep: () => (guideCard ? guideCard.stepIndex : -1),
       guideTitle: () => (guideCard ? (guideCard._steps[guideCard.stepIndex]?.title ?? null) : null),   // QA: which card is up

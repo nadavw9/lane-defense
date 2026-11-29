@@ -20,7 +20,7 @@ const SLIDES = [
   { title: 'EVERY SHOT COUNTS', art: 'advance',
     body: 'After each shot, all cars roll one step closer. Stop them before the red line!' },
   { title: 'SWITCH CARS', art: 'swap',
-    body: 'Drag a car onto a car in its row: they switch lanes, once a turn. Line up one color: a double bomb takes both.' },
+    body: 'Drag a car onto a car in its row to switch them, once a turn. Line up a color: one double bomb takes both.' },
   { title: 'HOT STREAK', art: 'streak',
     body: 'Destroy 5 cars in a row to charge a POWER SHOT: the next bomb hits twice.' },
   { title: 'BOOSTERS', art: 'boosters',

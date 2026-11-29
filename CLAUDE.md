@@ -11,6 +11,44 @@ An approved 3-workstream master plan is in progress (WS1 testing DONE → WS2 UI
 Route mechanical spec-execution to cheaper models; reserve Fable/Opus for design judgment
 (playbook §2).
 
+### CAR SWAP + DOUBLE BOMBS (2026-11-29, branch `feat/car-swap`) — replaces BRIDGES, read first
+
+Owner idea (28 Nov): two cars in the same row switch places, replacing bridges; strong multi-hit
+bombs should come easier. Owner rules: a swap costs NO turn ("a car keeps its distance to the finish
+in any lane"); ONE swap per turn; a double bomb is TWO BALLS (29 Nov, after the sim showed overflow
+damage made the swap useless: only motorbikes carried a hit over). Spec:
+`docs/superpowers/specs/2026-11-29-car-swap-design.md`.
+- **Rule** `src/game/swap.js` (pure, GameLoop + sim): `SWAP_FROM = 6`, `canSwap` (different active
+  lanes, any two, same row, row >= 1, different colours), `swapCars` (the two car objects trade
+  places in the lane arrays), `swapOptions`, `DOUBLE_P = 0.4` + `doubleChanceFor(cfg)`,
+  `bestSwapForShot` / `swapFor` (the sim's diligent swapper). `GameLoop.swapCars` refuses mid-shot or
+  when `gs.swapsLeft` is 0; refilled where `turnCount` grows and on CONTINUE; a PAUSED loop takes it
+  (the L6 guide pauses the game). `gs.swapEnabled / swapsLeft / swapsMade / swapMultiKills / swappedLanes`.
+- **Double bomb** (`Shooter.isDouble`, damage 2; `ShooterDirector.setDoubleChance`, no rng draw at 0):
+  `CombatResolver._resolveDouble` — ball 1 is a normal bomb on the front car, ball 2 hits the car
+  right BEHIND it only if it is the bomb's colour (else lost); a supercharge doubles each ball.
+  Picture: `src/renderer/twinBomb.js` (two powerballs + yellow clamp on a canvas): Shooter3D queue,
+  bench, drag ghost, DemoCard (`'Red*2'` in a scene's bombs). No number on it.
+- **On screen**: drag car onto car (`DragDrop` state `'swapping'`, `getSwappable/canSwapNow/onSwap/
+  onSwapDrag/onSwapRefused`); `SwapLayer` draws the band (green over a legal target), gold rings, and
+  on a refused touch (swap spent) grey switch arrows over the car + `Car3D.wiggle`; `Car3D.swapGlide`
+  crosses the two cars on a small arc (~0.32 s, `_swap-glide-probe.mjs` measures it).
+- **Teaching**: L6 start card `car_swap` (DemoCard: switch the back cars, one red double takes both),
+  `car_swap_guide` REACTIVE [6,6] (hand on the first USEFUL real swap, completed by the real drag),
+  speeder demo rewritten, HowToPlay SWITCH CARS slide (`ART.swap`). UI word is SWITCH (COLOR SWAP is
+  the recolour booster). L6 is named "Switch".
+- **Rainbow bomb from L22** (was L33): `RAINBOW_FROM`, intro card, world-2 teaser.
+- **Removed**: bridges.js, BridgeLayer, pairSpriteGeometry, the 108 pair sprites, `setPairs`, the
+  pair spawn bias (PAIR_P), bridge tests; `tests/no-bridges.test.js` keeps them out.
+- **Sim + tuning**: the sim swaps before a double (and a power shot) when that lines a colour up,
+  places doubles where they line up (`_lined`), probe-only `swapPolicy: 'never'`. Probe
+  `scripts/_swap-probe.mjs` (on / doubles only / off). Retuned `tune-levels.mjs 1-200 300 --write`:
+  194/200 in band (L57 a bit easy; L79, L86, L119, L124, L157 below), goal scale avg 0.56.
+- **QA**: `_swap-shots.mjs` (real mouse drag, refused second swap, double into a lined lane, demo
+  frames), `_swap-guide-qa.mjs` (L6 guide), `autoplay.mjs` with `SWAP=1` (swapTwice, swapLeftBad,
+  laneUnsorted, nanPosition, hiddenCar, doubleSecondMiss). `_nav.swappable() / usefulSwaps() /
+  swapState() / makeSwap(laneA,rowA,laneB,rowB) / tutorialId()`.
+
 ### THE COLOUR WORLD (2026-11-28, branch `feat/colour-world`) — replaces City Repair, read first
 
 Owner: "the building repair at the end of each level is not understood". Every map page starts in
@@ -62,7 +100,7 @@ clearer). Now:
   and `tools/tune-stars.mjs` are deleted; nothing to regenerate after a retune.
   `tests/stars-reachable.test.js` pins >= 50% three-star careful wins on 11 sampled levels.
 
-### BRIDGES, DEMONSTRATIONS, A BENCH THAT FILLS (2026-10-31, branch `feat/bridges`) — read first
+### BRIDGES, DEMONSTRATIONS, A BENCH THAT FILLS (2026-10-31, branch `feat/bridges`) — BRIDGES REMOVED 2026-11-29 (CAR SWAP above); demos and the bench stand
 
 Owner (a friend at L10: "easy, repetitive, no thinking"; testers skip every card): "for two cars to
 be hit you must CREATE A LINK between them; assume people forward every explanation without
@@ -243,7 +281,7 @@ level between new things was dropped and everything was pulled forward. Rules st
 A second pass the same day (owner: until L7 "no thinking, just drag the bombs with 2 available
 options so you always pass") moved the third lane to L3 and the third colour to L5.
 Schedule (LevelManager L1-40 header): L1 bomb + colour match (two colours, one lane; `firstColors`) + BOMB booster · L2 second lane · L3 third lane · L4 car ·
-L5 third color · L6 bridges (`bridges.js`) · L7 van (`CarTypes.rawBandWeights`) · L8 FREEZE · L9 speeders · L11 supercharge ·
+L5 third color · L6 car swap + double bombs (`swap.js`; bridges until 2026-11-29) · L7 van (`CarTypes.rawBandWeights`) · L8 FREEZE · L9 speeders · L11 supercharge ·
 L12 color goal · L13 bench (`BENCH_FROM_LEVEL`) · L14 armor · L16 yellow · L21 COLOR SWAP ·
 L23 gift cars (`levelDsl.GIFT_FROM`) · L26 traffic light (`LIGHT_FROM`) · L33 rainbow bomb ·
 L41 plated · L43 convoy · L46 mender · L48 orange · L51 chameleon · L53 purple. Bands L4-9 74-84,

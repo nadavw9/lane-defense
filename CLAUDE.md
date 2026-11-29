@@ -403,7 +403,7 @@ real canvas taps) against a dev server and flag stalls, not balance:
 
 | script | what it proves |
 |---|---|
-| `scripts/autoplay.mjs <out> 1 41` (41 = daily) | every level playable to win/lose: emptyBoard, noMove, turnStuck, pauseStuck, dropRefused, rescue resumes, boosters spend, loss history |
+| `scripts/autoplay.mjs <out> 1 200` (999 = the daily; `SWAP=1` plays the car swap) | every level playable to win/lose: emptyBoard, noMove, turnStuck, pauseStuck, dropRefused, rescue resumes, boosters spend, loss history |
 | `scripts/ftue-play.mjs <out> 6` | brand-new save: title → map → card → real mouse drags → win → NEXT |
 | `scripts/booster-qa.mjs <out>` | colour change / freeze / bomb through real taps + armed-bomb-vs-pause regression |
 | `scripts/economy-qa.mjs` | shop → inventory → level → settle |

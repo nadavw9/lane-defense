@@ -339,7 +339,7 @@ export class GameRenderer3D {
   /** DEV proof helper: front car's current {x,y} mesh scale in a lane. */
   peekCarScale(laneIdx) { return this._cars?.peekFrontScale(laneIdx) ?? null; }
 
-  /** Stage px where a car is drawn right now (its glide included), or null (SwapLayer). */
+  /** Stage px where a car is drawn right now (its glide included), or null. */
   carScreenPos(car) { return this._cars?.screenPosOf(car) ?? null; }
 
 

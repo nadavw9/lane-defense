@@ -42,7 +42,6 @@ import { SUN, INK } from '../renderer/ToyStyle.js';
 import { uiIcon } from '../renderer/UIIcon.js';
 import { LADDER } from '../director/CarTypes.js';
 import { DEMO_SCENES } from './demoScenes.js';
-import { drawSwapArrows } from '../renderer/SwapLayer.js';
 
 const BASE_URL = import.meta.env.BASE_URL ?? '';
 const CW = 340, CH = 478;
@@ -384,8 +383,8 @@ export class DemoCard {
       }
       case 'swap': {
         // CAR SWAP (swap.js), as in the game: the hand picks car A up (it lifts and rides under the
-        // finger along its row); once over car B, B slides over into A's lane (the preview) and the
-        // switch arrows pop above them; on release A settles into B's lane. No line, no rings.
+        // finger along its row); once over car B, B slides over into A's lane (the preview); on
+        // release A settles into B's lane. No line, no rings, no arrows.
         const ca = S._carAt(a[0], a[2] ?? -1), cb = S._carAt(a[1], a[2] ?? -1); if (!ca || !cb) return;
         const la = ca.lane, lb = cb.lane, xa = ca.c.x, xb = cb.c.x, y0 = ca.c.y;
         S._dragging = { a: ca, b: cb, k: 0, xa, xb };
@@ -486,13 +485,6 @@ export class DemoCard {
     }
     // Drag band; fx.
     this._beams.clear(); this._fx.clear();
-    // CAR SWAP: the switch arrows pop above the two cars once the held car is over its partner.
-    if (this._dragging && this._dragging.k > 0.6) {
-      const d = this._dragging, pop = Math.min(1, (d.k - 0.6) / 0.12);
-      const cx = (d.xa + d.xb) / 2, cy = d.b.c.y - 30;
-      this._fx.roundRect(cx - 18 * pop, cy - 13 * pop, 36 * pop, 26 * pop, 8 * pop).fill({ color: 0xFFFFFF, alpha: 0.95 }).stroke({ color: INK, width: 2 });
-      drawSwapArrows(this._fx, cx, cy, 10 * pop, 0x2FCC55);
-    }
     for (const f of this._fxList) {
       if (f.kind === 'flash') this._fx.circle(f.x, f.y, f.r).stroke({ color: f.color, width: 5 * f.a, alpha: f.a }).circle(f.x, f.y, f.r * 0.5).fill({ color: 0xFFFFFF, alpha: 0.5 * f.a });
     }

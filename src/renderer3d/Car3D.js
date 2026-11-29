@@ -618,7 +618,7 @@ export class Car3D {
   }
 
   // Where this car is DRAWN right now, in Pixi stage px (the group glides between rows, so an
-  // overlay that reads this rides the car exactly; SwapLayer). null when the car has no mesh yet.
+  // overlay that reads this rides the car exactly). null when the car has no mesh yet.
   screenPosOf(car) {
     const entry = this._live.get(car);
     if (!entry?.group) return null;

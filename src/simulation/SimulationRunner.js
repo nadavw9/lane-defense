@@ -30,10 +30,10 @@ import {
   COMBO_WINDOW,
   DEPLOY_DILATION,
   HP_MINIMUM,
-  KILLS_PER_BOMB, PAIR_P } from '../director/DirectorConfig.js';
+  KILLS_PER_BOMB } from '../director/DirectorConfig.js';
 import { CAR_TYPES, carHpFor } from '../director/CarTypes.js';
 import { openingRowsForLevel, clampInitialCarsToDepth, streakEnabledFor, BENCH_FROM_LEVEL } from '../game/LevelManager.js';
-import { bridgesEnabledFor, eligiblePairs, addBridge, bridgeHits, pruneBridges } from '../game/bridges.js';
+import { swapEnabledFor, doubleChanceFor, bestSwapForShot, swapFor, swapOptions, swapCars as swapCarsRule } from '../game/swap.js';
 import { canTarget, advanceLaneCars, flipChameleons, healMenders, causesSurge, surgeOtherLanes, nextStreak, laneHeld, pushTrafficBack, rescueRowsBack, resolveBreach, wavesFor,
          revealStagedCars, stepSize, freeSpawnRow, placeArrival } from '../director/TrafficRules.js';
 import { shotPoints, nextChain, POINTS } from '../game/score.js';
@@ -67,6 +67,7 @@ export const carView = (rec) => {
 };
 // Memoised for the same reason as carView — one adapter per lane, reused.
 export const laneView = (lane) => (lane.__view ??= {
+  get cars()      { for (const c of lane.cars) carView(c); return lane.cars; },   // the double bomb's second ball
   frontCar()      { const c = lane.cars[0]; return c ? carView(c) : null; },
   removeFrontCar() { lane.cars.shift(); },
 });
@@ -179,7 +180,9 @@ export class SimulationRunner {
       // CONTINUES the simulated player takes after a breach (0 = the first breach ends the run).
       // Each one is the live CONTINUE: breaching cars leave, traffic is pushed back.
       continues:          levelConfig.continues          ?? 0,
-      bridges:            levelConfig.bridges,                       // undefined = by level id (bridgesEnabledFor); false = the non-bridger probe
+      swap:               levelConfig.swap,                          // undefined = by level id (swapEnabledFor); false = the non-swapper probe
+      doubleBombP:        levelConfig.doubleBombP,                   // undefined = DOUBLE_P from the swap level (doubleChanceFor)
+      swapPolicy:         levelConfig.swapPolicy ?? 'shot',                // probes only: 'never' = double bombs but no swaps
       convoy:             levelConfig.convoy             ?? null,   // motorbike-only lanes
       firstColors:        levelConfig.firstColors        ?? null,   // L1 scripted opening colours (CarDirector.setColorScript)
       spawnScript:        levelConfig.spawnScript        ?? null,   // INFRA-C staged waves
@@ -231,17 +234,18 @@ export class SimulationRunner {
     carDir.setColorScript(this._cfg.firstColors);     // L1 colour run (same impl as live game)
     const streakOn = typeof this._cfg.streak === 'boolean' ? this._cfg.streak
       : (this._cfg.levelId != null ? streakEnabledFor({ id: this._cfg.levelId }) : false);
-    // BRIDGES across lanes (bridges.js), gated like the Hot Streak. The bot is the diligent
-    // bridger: every eligible pair is bridged at the start of every turn (free, like the player's
-    // drag), so the bands measure a player who uses the mechanic. `bridges: false` (probes) = never.
-    const bridgesOn = typeof this._cfg.bridges === 'boolean' ? this._cfg.bridges
-      : (this._cfg.levelId != null ? bridgesEnabledFor({ id: this._cfg.levelId }) : false);
-    carDir.setPairBias(bridgesOn ? PAIR_P : 0);   // side-by-side pairs to bridge (same call as GameApp)
+    // CAR SWAP (swap.js), gated like the Hot Streak. The bot is the diligent swapper: before each
+    // shot (each shot is one game turn) it makes the one swap that lets THIS shot take more cars
+    // (bestSwapForShot), so the bands measure a player who uses the mechanic. `swap: false` = never.
+    const swapCfg = { id: this._cfg.levelId ?? 'daily', swap: this._cfg.swap, doubleBombP: this._cfg.doubleBombP };
+    const swapOn  = typeof this._cfg.swap === 'boolean' ? this._cfg.swap
+      : (this._cfg.levelId != null ? swapEnabledFor({ id: this._cfg.levelId }) : false);
     // A car record carries the V2 trait state alongside row/hp/type/color.
     const rec = (car, row) => ({ row, hp: car.hp, maxHp: car.hp, type: car.type, color: car.color,
       trait: car.trait, armor: car.armor, altColor: car.altColor, recentHit: false });
     const shooterDir = new ShooterDirector({}, rng, arbiter);
     shooterDir.setColorBias(this._cfg.shooterColorWeights);   // §3c L10 v2 (same impl as live game)
+    shooterDir.setDoubleChance(swapOn ? doubleChanceFor(swapCfg) : 0);   // double bombs (same call as GameApp)
     const phaseMan   = new IntensityPhase(duration);
 
     // Respect the level's real lane/column counts so low-lane tutorial levels
@@ -259,8 +263,7 @@ export class SimulationRunner {
       id,
       cars: [],  // Array of { row: number, hp: number, type: string, color: string }
     }));
-    const bridges = [];                       // parity: GameState.bridges (car records by reference)
-    let   bridgesMade = 0, bridgeKills = 0;
+    let   swapsMade = 0, swapMultiKills = 0, swapChances = 0, doublesFired = 0, doublesLined = 0;
     // BENCH (human profile, BENCH_FROM_LEVEL on): four slots, one store per turn, parity with BenchStorage.
     const benchOn = !!profile.useBench && typeof this._cfg.levelId === 'number' && this._cfg.levelId >= BENCH_FROM_LEVEL;
     const BENCH_SIZE = 4;
@@ -359,12 +362,10 @@ export class SimulationRunner {
       // (GameApp -> gs.openingRows). Parity pinned by
       // tests/opening-depth-parity.test.js.
       const _openRows = openingRowsForLevel(this._cfg.levelId, this._cfg.gridRows);
-      const dealt = new Map();   // row -> colour dealt in the previous lane (BRIDGES pair bias, parity with GameLoop)
       for (const lane of discreteLanes) {
         // Push FRONT-FIRST (highest row first) so cars[0] stays the front car.
         for (let k = _openRows.length - 1; k >= 0; k--) {
-          const car = carDir.generateCar({ id: lane.id }, 'CALM', worldConfig, colors, this._cfg.gridRows, dealt.get(_openRows[k]) ?? null);
-          dealt.set(_openRows[k], car.color);
+          const car = carDir.generateCar({ id: lane.id }, 'CALM', worldConfig, colors, this._cfg.gridRows);
           // car.hp is already scaled by hpMultiplier in CarDirector._buildCar —
           // re-multiplying here was a live↔sim parity bug (pre-89e7c67 leftover,
           // when the sim was the only place the multiplier applied): the sim
@@ -403,25 +404,21 @@ export class SimulationRunner {
       // §3c INFRA-C rate: the spawnScript stage may override the lane-fill target
       // (L20 surge crests/lulls). Same line as GameLoop._refillLanes — parity.
       const target = carDir.laneTarget(this._cfg.laneTargetCarCount);   // same call as GameLoop (final rush)
-      let prevArrival = null;   // { row, color } of the previous lane's arrival (BRIDGES pair bias, parity with GameLoop)
       for (const lane of discreteLanes) {
-        let added = false, arrived = null;
+        let added = false;
         let arrivals = 0;   // one arrival per lane per advance — parity with GameLoop._refillLanes
         while (lane.cars.length < target && arrivals < 1) {
           arrivals++;
           const row = freeSpawnRow(lane.cars, STEP, this._cfg.gridRows);
           if (row < 0) break;   // lane physically full
-          const neighbour = prevArrival && Math.abs(prevArrival.row - row) < 1e-6 ? prevArrival.color : null;
-          const car = carDir.generateCar({ id: lane.id }, phase, worldConfig, colors, this._cfg.gridRows, neighbour);
+          const car = carDir.generateCar({ id: lane.id }, phase, worldConfig, colors, this._cfg.gridRows);
           // No re-multiplication: car.hp already carries hpMultiplier (see the
           // opening-block parity note). Carry-over bait cars keep their 1-2 hp.
           const r = rec(car, row);
           placeArrival(lane.cars, r, row);   // parity with GameLoop._refillLanes: arrivals take the back
           lane.cars.push(r);
           added = true;
-          arrived = { row: r.row, color: r.color };
         }
-        prevArrival = arrived;
         if (added) lane.cars.sort((a, b) => b.row - a.row);   // cars[0] = front (highest row)
       }
       revealStagedCars(discreteLanes.map(l => l.cars));   // parity with GameLoop._refillLanes
@@ -451,7 +448,6 @@ export class SimulationRunner {
         const { breached } = resolveBreach(lane.cars, BREACH_ROW - 1);
         if (breached.length > 0) lostAt = totalAdvances;   // marker (shot index), not a wall-clock time
       }
-      pruneBridges(discreteLanes, bridges);   // speeders moved on, chameleons flipped, crashes
       if (lostAt !== null) return;
       _refillLanes(phase);
     };
@@ -483,7 +479,6 @@ export class SimulationRunner {
           lane.cars = pushTrafficBack(lane.cars.filter(c => c.row <= BREACH_ROW - 1), rescueRowsBack(BREACH_ROW));
         }
         lostAt = null;
-        if (bridgesOn) bridges.length = 0;   // parity: GameLoop.prepareForRescue breaks every bridge
         _refillLanes(phaseMan.getCurrentPhase());
       }
       if (lostAt !== null) {
@@ -505,13 +500,6 @@ export class SimulationRunner {
       const gameState   = this._buildState(lanes, columns, colors, elapsed, phaseMan);
 
       shooterDir.fillColumns(columns, gameState, phaseParams);
-
-      // BRIDGES: the diligent player links every eligible pair before shooting (free action).
-      if (bridgesOn) {
-        for (const pr of eligiblePairs(discreteLanes, LANE_N, bridges)) {
-          if (addBridge(bridges, pr.a.lane, pr.a.car, pr.b.lane, pr.b.car)) bridgesMade++;
-        }
-      }
 
       // ── Booster USE (WS3 §3b; skill-gated — optimal boosterIQ 0 skips all of this) ──
       if (boosterIQ > 0) {
@@ -546,7 +534,6 @@ export class SimulationRunner {
               carsKilled++; bombKills++; score += POINTS.car; applyKillToGoals(car.color, car.type, car.trait);
             }
             bestLane.cars.length = 0;
-            if (bridgesOn) pruneBridges(discreteLanes, bridges);   // parity: _settleAfterClear prunes silently
             // Parity with GameLoop._settleAfterClear: an empty board refills
             // (fresh spawns, no advance) so nothing can soft-lock.
             if (discreteLanes.every(l => l.cars.length === 0)) _refillLanes(phase);
@@ -634,31 +621,23 @@ export class SimulationRunner {
           // Shooter colour is the front car's because `isCorrect` already decided this
           // is a matching shot; the resolver's per-car re-check is what stops the chain
           // at the first car of a different colour, exactly as the game does.
-          const frontRec = lane.cars[0];   // the record the bridges hold (resolve may remove it)
-          const hpBefore = bridgesOn && bridges.length ? lane.cars.map(r => [r, r.hp]) : null;
-          const res = this._combat.resolve({ color: s.color, damage: s.damage }, laneView(lane), { power });
+          // SWAP (swap.js): the one swap this turn allows, made just before the shot when it lets the
+          // bomb's leftover damage carry into a same-colour car (GameLoop.swapCars, free, no turn).
+          let swapped = false;
+          if (swapOn) {   // probe counters: how often a swap exists at all, and how the doubles land
+            if (swapOptions(discreteLanes, LANE_N).length) swapChances++;
+            if (s.isDouble) { doublesFired++; if (lane.cars[1]?.color === s.color) doublesLined++; }
+          }
+          if (swapOn && this._cfg.swapPolicy !== 'never') {
+            const sw = bestSwapForShot(discreteLanes, LANE_N, lane.id, s.color, s.damage * (power ? 2 : 1), !!s.isDouble);
+            if (sw && swapCarsRule(discreteLanes, sw.a.lane, sw.a.car, sw.b.lane, sw.b.car)) { swapsMade++; swapped = true; }
+          }
+          const res = this._combat.resolve({ color: s.color, damage: s.damage, isDouble: !!s.isDouble }, laneView(lane), { power });
           if (res.armorBroken) armorBreaks++;
-          // BRIDGES (bridges.js): the hit lands on every car bridged to the front car, and a car
-          // the carry-over damaged passes the damage it took — the same block as
-          // GameLoop._resolveShot. A volatile that dies through a bridge surges from ITS lane.
-          let kills = res.kills;
+          const kills = res.kills;
           const destroyed = res.destroyed;
           surgeFrom = causesSurge(destroyed) ? lane.id : null;
-          if (res.hit && !res.armorBroken && hpBefore && frontRec) {
-            const hits = bridgeHits(discreteLanes, bridges, frontRec, power ? 2 : 1, LANE_N);
-            for (const [r, hp0] of hpBefore) {
-              if (r === frontRec) continue;
-              const dmg = hp0 - (lane.cars.includes(r) ? Math.max(0, r.hp) : 0);
-              if (dmg > 0) hits.push(...bridgeHits(discreteLanes, bridges, r, dmg, LANE_N));
-            }
-            for (const h of hits) {
-              if (!h.destroyed) continue;
-              kills++; bridgeKills++;
-              destroyed.push({ color: h.car.color, type: h.car.type, trait: h.car.trait ?? null });
-              if (surgeFrom === null && causesSurge([h.car])) surgeFrom = h.lane;
-            }
-            pruneBridges(discreteLanes, bridges);
-          }
+          if (swapped && kills >= 2) swapMultiKills++;
           if (streakOn) ({ streak, charged: streakCharged } = nextStreak(streak, streakCharged, kills, power));
           score += shotPoints(kills, scoreChain, true);   // parity with GameLoop._resolveShot
           scoreChain = nextChain(scoreChain, true);
@@ -684,7 +663,15 @@ export class SimulationRunner {
       // colour takes the highest damage. Armour takes ANY bomb, so spend the one
       // least useful elsewhere: prefer a top no other front car can use, then the
       // lowest damage.
-      const _pickCol = (car) => {
+      // A DOUBLE bomb pays only when the car behind the front car is its colour (or one swap makes it
+      // so): there it is the best bomb; elsewhere it is worth a bit less than a plain bomb (kept).
+      const _lined = (lane, color) => {
+        const nx = lane?.cars?.[1];
+        if (!nx) return false;
+        if (nx.color === color) return true;
+        return swapOn && this._cfg.swapPolicy !== 'never' && !!swapFor(discreteLanes, LANE_N, lane.id, nx, color);
+      };
+      const _pickCol = (car, lane = null) => {
         let bestCol = -1, bestScore = -Infinity;
         const armored = (car.armor ?? 0) > 0;
         for (let c = 0; c < COL_N; c++) {
@@ -695,6 +682,8 @@ export class SimulationRunner {
           if (armored) {
             const usefulElsewhere = discreteLanes.some(l => l.cars[0] && l.cars[0] !== car && l.cars[0].color === s.color);
             score = (usefulElsewhere ? 0 : 100) - s.damage;
+          } else if (s.isDouble) {
+            score = _lined(lane, s.color) ? 2 : 0.9;
           } else {
             score = s.damage;
           }
@@ -741,7 +730,7 @@ export class SimulationRunner {
       for (const lane of urgentLanes) {
         if (lostAt !== null) break;
         if (lane.cars.length === 0) continue;
-        const bestCol = _pickCol(lane.cars[0]);
+        const bestCol = _pickCol(lane.cars[0], lane);
         if (bestCol !== -1) _fire(bestCol, lane, _isCorrect());
         else if (benchOn) _benchFire(lane);
       }
@@ -792,8 +781,9 @@ export class SimulationRunner {
       timeElapsed,
       carsKilled,
       carryOvers,
-      bridgesMade,
-      bridgeKills,
+      swapsMade,
+      swapMultiKills,
+      swapChances, doublesFired, doublesLined,
       fairnessOverrides: arbiter.overrideCount,
       totalSpawns:       arbiter.totalCount,
       maxCombo,
@@ -823,7 +813,7 @@ export class SimulationRunner {
       levelId: cfg.id, laneCount: cfg.laneCount, colCount: cfg.colCount,
       laneTargetCarCount: cfg.laneTargetCarCount, spawnBudget: cfg.spawnBudget,
       gridRows: cfg.gridRows, stepsPerRow: cfg.stepsPerRow, goals: cfg.goals ?? [],
-      milestone: cfg.milestone, waves: cfg.waves, bridges: cfg.bridges,
+      milestone: cfg.milestone, waves: cfg.waves, swap: cfg.swap, doubleBombP: cfg.doubleBombP,
       initialCars: cfg.initialCars ?? null, spawnScript: cfg.spawnScript ?? null,
       shooterColorWeights: cfg.shooterColorWeights ?? null,
       traits: cfg.traits ?? null,

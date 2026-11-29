@@ -43,7 +43,8 @@ const PROGRESSION = [
   // (L10/15/20/...), but no longer a practice level between them in the first twenty. The schedule:
   //   L1 bomb + BOMB booster · L2 colors · L3 third lane · L4 car · L5 third color · L7 van
   //   L8 FREEZE · L9 speeders · L11 supercharge · L12 color goal · L13 bench · L14 armor
-  //   L16 fourth color · L21 COLOR SWAP · L23 gift cars · L26 traffic light · L33 rainbow bomb
+  //   L16 fourth color · L21 COLOR SWAP · L22 rainbow bomb · L23 gift cars · L26 traffic light
+//   (L6 car swap + double bombs, swap.js)
   // (2026-10-22, second pass: the owner still found L1-L6 "no thinking, 2 options, you always pass").
   // Chameleons, convoys, purple and orange come after L40. Practice levels only mix what the
   // player has already met. heft / goal scale are sim-tuned in lateTuning.js.
@@ -85,9 +86,10 @@ const PROGRESSION = [
     duration: 100, spawnBudget: 11, laneTargetCarCount: 2, gridRows: BOARD_ROWS,
     hintText: 'NEW! Green bombs join the fight: three colors to match', goals: total(20) },
 
-  // L6 "Bridges": NEW: drag a car onto the same-colour car beside it to BRIDGE them; a hit on one
-  // lands on both (bridges.js, BRIDGES_FROM). The first level where a plan beats a reflex.
-  { id: 6, name: 'Bridges', laneCount: 3, colCount: 3, colors: ['Red', 'Blue', 'Green'], worldConfig: W(1),
+  // L6 "Switch": NEW: drag a car onto a car in the same row and they switch lanes (swap.js,
+  // SWAP_FROM; free, one per turn). Double bombs arrive with it: line up two cars of one colour and
+  // one double bomb takes both. The first level where a plan beats a reflex.
+  { id: 6, name: 'Switch', laneCount: 3, colCount: 3, colors: ['Red', 'Blue', 'Green'], worldConfig: W(1),
     duration: 100, spawnBudget: 11, laneTargetCarCount: 2, gridRows: BOARD_ROWS, goals: total(10) },
 
   // L7 "Big rigs": NEW: the van (3 hits, CarTypes.rawBandWeights). Its animated card opens the level.

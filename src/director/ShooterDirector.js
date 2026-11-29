@@ -19,6 +19,15 @@ export class ShooterDirector {
 
     // §3c L10 v2 — per-level bomb-SUPPLY color bias (null = off).
     this._colorBias = null;
+
+    // CAR SWAP (swap.js): the chance a new bomb is a DOUBLE bomb (two hits). 0 = never, and then
+    // no roll is made at all, so levels without doubles keep their exact random sequence.
+    this._doubleP = 0;
+  }
+
+  // Per level, set by GameApp and SimulationRunner alike (parity by construction).
+  setDoubleChance(p) {
+    this._doubleP = Number.isFinite(p) && p > 0 ? Math.min(1, p) : 0;
   }
 
   // ─── Public API ───────────────────────────────────────────────────────────
@@ -51,8 +60,9 @@ export class ShooterDirector {
   generateShooter(column, gameState, phaseParams) {
     const colId  = this._colId(column);
     const color  = this._overdueColor(gameState) ?? this._biasedColor(gameState) ?? this._demandMatchColor(gameState);
-    const shooter = new Shooter({ color, column: colId });
-    this._arbiter.checkShooter(shooter, gameState);
+    const double  = this._doubleP > 0 && this._rng.next() < this._doubleP;
+    const shooter = new Shooter({ color, column: colId, damage: double ? 2 : 1 });
+    this._arbiter.checkShooter(shooter, gameState);   // may change the colour; a double stays double
 
     // Track post-arbiter color so the window reflects what was actually delivered.
     this._shotCount++;

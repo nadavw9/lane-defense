@@ -11,9 +11,11 @@ const FIRE_DURATION_BY_DAMAGE = {
 };
 
 export class Shooter {
-  // Every bomb is ONE hit (docs/ONE_HIT_MODEL.md). `damage` is only ever 0 (the rainbow
-  // powerball, which deals no damage of its own) or the default 1; the supercharged
-  // Hot Streak shot doubles it at resolve time.
+  // A bomb is ONE hit (docs/ONE_HIT_MODEL.md) or, from the car swap (2026-11-29, swap.js), a
+  // DOUBLE bomb: two hits; what is left after the front car dies carries into the next car of the
+  // lane when it is the same colour (CombatResolver). `damage` is 0 (the rainbow powerball, which
+  // deals no damage of its own), 1, or 2 (double). The supercharged Hot Streak shot doubles it at
+  // resolve time.
   constructor({ color, damage = 1, column, isColorBomb = false }) {
     this.color = color;
     this.damage = damage;
@@ -23,6 +25,8 @@ export class Shooter {
     // like a normal bomb but clears every car matching the target lane's front
     // car colour. Carries no damage number (badge shows a star instead).
     this.isColorBomb = isColorBomb;
+    // Double bomb: drawn as two bombs taped together; no number on it.
+    this.isDouble = !isColorBomb && damage === 2;
     // Hot Streak: this bomb carries the supercharge (GameLoop._chargeFrontRow). It stays with
     // the bomb if it is moved to the bench; firing any charged bomb clears it on all of them.
     this.charged = false;

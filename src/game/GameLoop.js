@@ -9,7 +9,7 @@ import { PHASE_CONFIG, HP_MINIMUM, KILLS_PER_BOMB } from '../director/DirectorCo
 import { CAR_TYPES, carHpFor } from '../director/CarTypes.js';
 import { Shooter } from '../models/Shooter.js';
 import { shotPoints, nextChain, POINTS } from './score.js';
-import { addBridge as addBridgeRule, bridgeHits, pruneBridges } from './bridges.js';
+import { canSwap, swapCars as swapCarsRule } from './swap.js';
 import { canTarget, advanceLaneCars, flipChameleons, healMenders, causesSurge, surgeOtherLanes, nextStreak, STREAK_TO_CHARGE, laneHeld, resolveBreach,
          revealStagedCars, stepSize, freeSpawnRow, placeArrival } from '../director/TrafficRules.js';
 
@@ -66,8 +66,7 @@ export class GameLoop {
     this._onColorBombEarned = null;  // set by GameApp; (colIdx) → color-bomb earned flash + intro card + SFX
     this._onMultiKill       = null;  // set by GameApp; (count, needed) → "MULTI-KILL n/3" notification
     this._onNearMiss        = null;  // set by GameApp; () → near-miss drama (slow-mo + heartbeat + red pulse)
-    this._onBridgeBlast     = null;  // set by GameApp; (hits, laneIdx, srcPos) → the hit runs along the bridges (bridges.js)
-    this._onBridgeSnap      = null;  // set by GameApp; (bridges[]) → a bridge broke (speeder moved on, chameleon flipped)
+    this._onSwap            = null;  // set by GameApp; (laneA, laneB, carA, carB) → two cars traded lanes (swap.js)
 
     // Base level duration — used to reset gs.duration on restart.
     this._baseDuration = gameState.duration;
@@ -259,7 +258,6 @@ export class GameLoop {
       // Earned rainbows need a frontCar to determine target color.
       if (!targetColor) return;
       const killed = this._fireColorBomb(targetColor);
-      this._pruneBridges(true);   // the rainbow took bridged cars with it
       this._onColorBomb?.(targetColor, killed);
       if (gs.isOver) return;
       // A rainbow that completes the goals wins NOW — the advance would run the
@@ -288,38 +286,15 @@ export class GameLoop {
     // only to a same-colour car). Only a bomb that carries the charge is (see _chargeFrontRow);
     // firing one spends the charge on every bomb that had it.
     const power = this._powerShotReady(shooter);
-    // BRIDGES: remember every lane car's hp, so a car the carry-over hits (not only the front car)
-    // can pass its hit to its partner too.
-    const hpBefore = gs.bridgesEnabled && gs.bridges.length ? lane.cars.map(c => [c, c.hp]) : null;
     const res = this._combat.resolve(shooter, lane, { power });
     let { kills } = res;
     const { carryOverKills, damageDealt, destroyed: destroyedFromCombat } = res;
     const laneKills = res.kills;
     // A destroyed volatile shoves the other lanes' traffic one extra row on the advance this shot
-    // causes (TrafficRules.surgeOtherLanes): from the lane it was in, which for a volatile that
-    // died through a bridge is its own lane, not the lane that was shot.
-    let surgeLane = causesSurge(destroyedFromCombat) ? laneIdx : null;
-    // BRIDGES (bridges.js): the hit on the front car lands on every car the player bridged to it,
-    // the same rung(s) off each; a car behind it that the carry-over damaged passes exactly the
-    // damage it took. Their kills are part of THIS shot (score, goals, effects). A bridge whose car
-    // died is consumed silently; the survivors stay bridged.
-    if (res.hit && !res.armorBroken && hpBefore) {
-      const hits = bridgeHits(gs.lanes, gs.bridges, frontCar, power ? 2 : 1, gs.activeLaneCount);
-      for (const [c, hp0] of hpBefore) {
-        if (c === frontCar) continue;
-        const dmg = hp0 - (lane.cars.includes(c) ? Math.max(0, c.hp) : 0);
-        if (dmg > 0) hits.push(...bridgeHits(gs.lanes, gs.bridges, c, dmg, gs.activeLaneCount));
-      }
-      for (const h of hits) {
-        if (!h.destroyed) continue;
-        kills++;
-        gs.bridgeKills++;
-        destroyedFromCombat.push({ color: h.car.color, type: h.car.type, trait: h.car.trait ?? null });
-        if (surgeLane === null && causesSurge([h.car])) surgeLane = h.lane;
-      }
-      if (hits.length) this._onBridgeBlast?.(hits, laneIdx, carGameX, laneKills);
-      this._pruneBridges(true);
-    }
+    // causes (TrafficRules.surgeOtherLanes), from the lane that was shot.
+    const surgeLane = causesSurge(destroyedFromCombat) ? laneIdx : null;
+    // SWAP: a shot that takes 2+ cars in a lane a swap changed this turn is the swap paying off.
+    if (kills >= 2 && gs.swappedLanes?.includes(laneIdx)) gs.swapMultiKills++;
     this._surgeFromLane = surgeLane;
 
     if (!res.hit) {
@@ -426,29 +401,22 @@ export class GameLoop {
     if (!gs.isOver) this._advanceGrid();
   }
 
-  // BRIDGES (bridges.js). The player dragged car A onto car B: link them when the rule allows it
-  // (adjacent lanes, same colour, side by side, on the road, bridges on for this level). Free: no
-  // turn passes. Returns true when a new bridge was made.
-  addBridge(laneA, carA, laneB, carB) {
+  // SWAP (swap.js). The player dragged car A onto car B in the same row: they trade lanes. Free (no
+  // turn passes), ONE per turn (`gs.swapsLeft`, refilled where a turn completes). Refused while a
+  // shot is travelling or the loop is paused, so a shot never lands on a car that moved under it.
+  // Returns true when the swap happened.
+  swapCars(laneA, carA, laneB, carB) {
     const gs = this._gs;
-    if (!gs.bridgesEnabled || gs.isOver) return false;
+    if (!gs.swapEnabled || gs.isOver || this._paused || this._shotInFlight()) return false;
+    if ((gs.swapsLeft ?? 0) <= 0) return false;
     if (!(gs.lanes[laneA]?.cars.includes(carA)) || !(gs.lanes[laneB]?.cars.includes(carB))) return false;
-    if (Math.abs(laneA - laneB) !== 1 || laneA >= gs.activeLaneCount || laneB >= gs.activeLaneCount) return false;
-    if (carA.color !== carB.color || Math.abs(carA.row - carB.row) > 1e-6) return false;
-    if (carA.row < 1 - 1e-6 || (carA.armor ?? 0) > 0 || (carB.armor ?? 0) > 0) return false;
-    if (!addBridgeRule(gs.bridges, laneA, carA, laneB, carB)) return false;
-    gs.bridgesMade++;
+    if (!canSwap(gs.lanes, gs.activeLaneCount, carA, carB)) return false;
+    if (!swapCarsRule(gs.lanes, laneA, carA, laneB, carB)) return false;
+    gs.swapsLeft--;
+    gs.swapsMade++;
+    for (const l of [laneA, laneB]) if (!gs.swappedLanes.includes(l)) gs.swappedLanes.push(l);
+    this._onSwap?.(laneA, laneB, carA, carB);
     return true;
-  }
-
-  // Drop every bridge that no longer holds. `silent` after a hit or a clear (the cars died: the
-  // bridge was spent, nothing to show); otherwise the renderer plays the snap (a speeder moved
-  // on, a chameleon flipped).
-  _pruneBridges(silent = false) {
-    const gs = this._gs;
-    if (!gs.bridges.length) return;
-    const gone = pruneBridges(gs.lanes, gs.bridges, gs.activeLaneCount);
-    if (gone.length && !silent) this._onBridgeSnap?.(gone);
   }
 
   // True when this bomb fires as the Hot Streak supercharged shot.
@@ -600,6 +568,9 @@ export class GameLoop {
     //
     // Nothing in production logic reads this. Do not branch on it.
     gs.turnCount = (gs.turnCount ?? 0) + 1;
+    // SWAP: every completed turn (FREEZE turns too) gives the player one swap again.
+    gs.swapsLeft = 1;
+    gs.swappedLanes.length = 0;
     const ROWS     = gs.gridRows ?? 16;
     const MAX_ROW  = ROWS - 1;
 
@@ -708,9 +679,6 @@ export class GameLoop {
 
     // 7. Near-miss drama check on the settled post-advance board.
     this._checkNearMiss();
-
-    // 8. Bridges whose cars drifted apart (speeder), flipped (chameleon) or crashed: snap them.
-    this._pruneBridges(false);
   }
 
   // §3d near-miss drama trigger + re-arm state machine. Fires _onNearMiss when the
@@ -754,7 +722,6 @@ export class GameLoop {
   // never registers the win (soft-lock).
   _settleAfterClear() {
     const gs = this._gs;
-    this._pruneBridges(true);   // a cleared lane took its bridged cars with it
     if (gs.isOver) return;
 
     // Win check — mirrors _advanceGrid step 3 (goal-based or legacy kill goal).
@@ -802,26 +769,22 @@ export class GameLoop {
       // at a single position (mirrors the opening prime). `Lane.addCar` re-sorts by
       // position, so the front-car invariant is preserved regardless of fill order.
       const ROWS = gs.gridRows ?? 16;
-      let prevArrival = null;   // { row, color } of the car that arrived in the previous lane (BRIDGES pair bias)
       for (let li = 0; li < gs.activeLaneCount; li++) {
         const lane = gs.lanes[li];
         // One arrival per lane per advance: after a lane clear (BOMB booster) the road
         // refills as traffic driving in from the top, not three cars popping in at once.
-        let arrivals = 0, arrived = null;
+        let arrivals = 0;
         while (lane.cars.length < target && arrivals < 1) {
           arrivals++;
           const row = freeSpawnRow(lane.cars, stepSize(gs.stepsPerRow), ROWS);
           if (row < 0) break;   // lane physically full — nothing more to add
-          const neighbour = prevArrival && Math.abs(prevArrival.row - row) < 1e-6 ? prevArrival.color : null;
-          const car = this._carDir.generateCar(lane, gs.phaseMan.getCurrentPhase(), gs.world, gs.colors, gs.gridRows, neighbour);   // progress phase (parity with the sim)
+          const car = this._carDir.generateCar(lane, gs.phaseMan.getCurrentPhase(), gs.world, gs.colors, gs.gridRows);   // progress phase (parity with the sim)
           // The new car takes the back of the lane; cars behind the gap drive forward into it.
           placeArrival(lane.cars, car, row);
           for (const c of lane.cars) c.position = this._rowToPosition(c.row, ROWS);
           car.position = this._rowToPosition(car.row, ROWS);
           lane.addCar(car);
-          arrived = { row: car.row, color: car.color };
         }
-        prevArrival = arrived;
       }
       // Never leave the player an empty-looking road (see revealStagedCars).
       const active = gs.lanes.slice(0, gs.activeLaneCount);
@@ -1009,7 +972,8 @@ export class GameLoop {
   prepareForRescue() {
     const gs = this._gs;
     this._surgeFromLane = null;
-    gs.bridges.length = 0;   // BRIDGES: a continue is a reset of the board; nothing to animate
+    gs.swapsLeft = 1;        // SWAP: a continue is a fresh turn
+    gs.swappedLanes.length = 0;
     this._refillLanes();
     const dirState    = gs.asDirectorState();
     const phaseParams = gs.phaseMan.getParams();
@@ -1108,11 +1072,9 @@ export class GameLoop {
       // see openingRowsForLevel), so every level starts the same and cars enter from
       // the top. laneTargetCarCount controls ongoing refill, not the opening.
       const rows = (gs.openingRows && gs.openingRows.length) ? gs.openingRows : [0];
-      const dealt = new Map();   // row -> colour dealt in the previous lane (BRIDGES pair bias)
       for (let li = 0; li < gs.activeLaneCount; li++) {
         for (const row of rows) {
-          const car    = this._carDir.generateCar(gs.lanes[li], 'CALM', gs.world, gs.colors, ROWS, dealt.get(row) ?? null);
-          dealt.set(row, car.color);
+          const car    = this._carDir.generateCar(gs.lanes[li], 'CALM', gs.world, gs.colors, ROWS);
           car.row      = row;
           car.position = this._rowToPosition(row, ROWS);
           car.isInitial = true;   // see comment above — opening board renders settled

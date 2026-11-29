@@ -20,9 +20,15 @@ export class CombatResolver {
   // opts.power — the Hot Streak supercharged shot: double damage. Its second hit carries over
   //              only to a car of the SAME colour, like any carry-over (owner, 2026-10-18: a hit
   //              landing on a different-colour car read as breaking the colour rule).
+  //
+  // DOUBLE bomb (shooter.isDouble, damage 2; owner 2026-11-29, with the car swap): TWO balls. The
+  // first is a normal bomb on the front car; the second hits the car right BEHIND it, only when that
+  // car is the bomb's colour (otherwise the second ball is lost). Lining up two cars of one colour
+  // in a lane (swap.js) is what makes a double pay. A supercharge doubles each ball.
   resolve(shooter, lane, opts = {}) {
     const frontCar = lane.frontCar();
     if (!frontCar) return MISS;
+    if (shooter.isDouble === true) return this._resolveDouble(shooter, lane, opts);
 
     // Armour takes the first hit from ANY bomb, and absorbs all of it.
     // (Plated cars carry 2 plates: each hit strips one, `armorLeft` says how many remain.)
@@ -42,6 +48,33 @@ export class CombatResolver {
   }
 
   // ── Private ────────────────────────────────────────────────────────────────
+
+  _resolveDouble(shooter, lane, opts) {
+    const cars   = lane.cars ?? [];
+    const behind = cars[1] ?? null;                      // the second ball's car, chosen before the first lands
+    const single = { color: shooter.color, damage: 1 };
+    const first  = this.resolve(single, lane, opts);     // a mismatch misses here (DragDrop bounces it first)
+    if (!first.hit) return first;
+    const res = { ...first, destroyed: [...first.destroyed] };
+    // The second ball: the car that was behind, or (if the first ball's carry-over already took it)
+    // whoever is in front now; only a car of the bomb's colour takes it.
+    const target = behind && cars.includes(behind) ? behind : null;
+    if (!target || target.color !== shooter.color) return res;
+    res.secondHit = target;
+    if ((target.armor ?? 0) > 0) { target.armor -= 1; res.secondArmorBroken = true; return res; }
+    const dmg = opts.power ? 2 : 1;
+    const hp  = target.hp;
+    target.takeDamage(dmg);
+    target.recentHit = true;
+    res.damageDealt += Math.min(dmg, hp);
+    if (target.isDead()) {
+      cars.splice(cars.indexOf(target), 1);
+      res.destroyed.push({ color: target.color, type: target.type, trait: target.trait ?? null });
+      if (res.kills > 0) res.carryOverKills++;
+      res.kills++;
+    }
+    return res;
+  }
 
   // Cascade damage through the front cars of the lane.
   // Colour is re-checked on every car after the first: overflow that reaches a

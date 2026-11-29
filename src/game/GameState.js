@@ -77,13 +77,13 @@ export class GameState {
     // V2 Hot Streak (TrafficRules): consecutive kill shots, and whether the next
     // bomb is supercharged. streakEnabled is set per level by GameApp.
     this.streakEnabled = false;
-    // BRIDGES across lanes (bridges.js): the player links two side-by-side same-colour cars in
-    // adjacent lanes; a hit on one lands on every connected car. Set per level by GameApp
-    // (bridgesEnabledFor); the sim mirrors it. `bridges` holds car OBJECTS (cars have no id).
-    this.bridgesEnabled = false;
-    this.bridges        = [];
-    this.bridgesMade    = 0;
-    this.bridgeKills    = 0;
+    // CAR SWAP (swap.js): two cars in the same row trade lanes, free, ONE per turn. Set per level
+    // by GameApp (swapEnabledFor); the sim mirrors it. `swappedLanes` = lanes a swap changed this turn.
+    this.swapEnabled    = false;
+    this.swapsLeft      = 1;
+    this.swapsMade      = 0;
+    this.swapMultiKills = 0;
+    this.swappedLanes   = [];
     this.streak        = 0;
     this.streakCharged = false;
 
@@ -243,9 +243,10 @@ export class GameState {
     this.turnCount        = 0;
     this.trafficMoves     = 0;
     this.giftsPending     = 0;
-    this.bridges.length   = 0;
-    this.bridgesMade      = 0;
-    this.bridgeKills      = 0;
+    this.swapsLeft        = 1;
+    this.swapsMade        = 0;
+    this.swapMultiKills   = 0;
+    this.swappedLanes     = [];
     this.spawnBudget      = this._initialSpawnBudget;
     this.rescueUsed    = false;
     this.isOver        = false;

@@ -15,6 +15,7 @@ import { isReducedMotion } from '../game/MotionPrefs.js';
 import { drawColorShapeBadge } from './colorShapeCanvas.js';
 import { BOMB_R, BOMB_ZONE_SCALE, bombSlotZ } from './projection.js';
 import { queueMoves, slotOffset, moveDuration } from './queueMotion.js';
+import { twinBombCanvas } from '../renderer/twinBomb.js';
 
 // ── Powerball texture cache (one loader shared across all slots) ───────────────
 const _texLoader  = new THREE.TextureLoader();
@@ -29,6 +30,19 @@ function _getPowerballTex(colorName) {
     _texCache[key] = tex;
   }
   return _texCache[key];
+}
+// DOUBLE bomb (twinBomb.js): two of the colour's powerballs taped together, built once the base
+// image has loaded; null until then (the caller shows the plain ball and asks again next frame).
+const _twinCache = {};
+function _getTwinTex(colorName) {
+  const key = colorName.toLowerCase();
+  if (_twinCache[key]) return _twinCache[key];
+  const canvas = twinBombCanvas(_getPowerballTex(colorName).image);
+  if (!canvas) return null;
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  _twinCache[key] = tex;
+  return tex;
 }
 
 // ── Layout ─────────────────────────────────────────────────────────────────────
@@ -366,16 +380,20 @@ export class Shooter3D {
           slot._morphT = 0;   // the same bomb changed colour: play it as a transform, never a silent swap
         }
         slot.lastShooter = shooter;
-        if (slot.lastColor !== shooter.color || slot.lastDamage !== damage || slot.lastCb !== cb) {
+        const twin = !!shooter.isDouble;
+        if (slot.lastColor !== shooter.color || slot.lastDamage !== damage || slot.lastCb !== cb || slot.lastTwin !== twin) {
           slot.lastColor  = shooter.color;
           slot.lastDamage = damage;
           slot.lastCb     = cb;
+          slot.lastTwin   = twin;
           if (isCB) {
             // Rainbow: keep the prior powerball as a base; the rainbow swirl
             // overlay (below) dominates. Badge shows a gold star, not a number.
             drawColorBombBadge(slot.badgeCtx, slot.badgeCanvas.width, slot.badgeCanvas.height);
           } else {
-            slot.sphereMesh.material.map = _getPowerballTex(shooter.color);
+            const twinTex = twin ? _getTwinTex(shooter.color) : null;
+            if (twin && !twinTex) slot.lastTwin = null;   // art still loading: try again next frame
+            slot.sphereMesh.material.map = twinTex ?? _getPowerballTex(shooter.color);
             slot.sphereMesh.material.needsUpdate = true;
             drawDamageBadge(slot.badgeCtx, slot.badgeCanvas.width, slot.badgeCanvas.height, damage, hex);
             // Colour-blind mode: the colour's shape in a white disc at the

@@ -11,7 +11,7 @@ describe('shot points', () => {
   it('a multi-kill pays every car plus a bonus per extra car', () => {
     expect(shotPoints(3, 0)).toBe(3 * POINTS.car + 2 * POINTS.multiExtra);
   });
-  it('every car a shot destroys earns the combo bonus, so a bridge pair never pays less than two shots', () => {
+  it('every car a shot destroys earns the combo bonus, so a two-car shot never pays less than two shots', () => {
     expect(shotPoints(2, 4)).toBe(2 * (POINTS.car + 4 * POINTS.chainStep) + POINTS.multiExtra);
     expect(shotPoints(2, 6)).toBeGreaterThan(shotPoints(1, 6) + shotPoints(1, 7));
   });

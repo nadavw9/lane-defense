@@ -43,7 +43,7 @@ import { GameState }       from '../game/GameState.js';
 import { GameLoop }        from '../game/GameLoop.js';
 import { CombatResolver }  from '../game/CombatResolver.js';
 import { LevelManager, LEVEL_COUNT, openingRowsForLevel, clampInitialCarsToDepth, streakEnabledFor, BENCH_FROM_LEVEL } from '../game/LevelManager.js';
-import { bridgesEnabledFor, eligiblePairs } from '../game/bridges.js';
+import { swapEnabledFor, swapOptions, doubleChanceFor } from '../game/swap.js';
 import { BoosterState }    from '../game/BoosterState.js';
 import { ProgressManager } from '../game/ProgressManager.js';
 import { applyDda }         from '../game/dda.js';
@@ -66,7 +66,7 @@ import { WinScreen, calcStars }       from '../screens/WinScreen.js';
 import { LoseScreen }                  from '../screens/LoseScreen.js';
 import { RescueOverlay }              from '../screens/RescueOverlay.js';
 import { isReducedMotion, setReducedMotion } from '../game/MotionPrefs.js';
-import { RESCUE_COIN_COST, KILLS_PER_BOMB, PAIR_P } from '../director/DirectorConfig.js';
+import { RESCUE_COIN_COST, KILLS_PER_BOMB } from '../director/DirectorConfig.js';
 import { ColorPicker }                from '../screens/ColorPicker.js';
 import { PreLevelScreen }             from '../screens/PreLevelScreen.js';
 import { BoosterUnlockScreen }        from '../screens/BoosterUnlockScreen.js';
@@ -77,7 +77,7 @@ import { GuideCard }           from '../screens/GuideCard.js';
 import { tourSteps, stepsFor } from '../screens/guideContent.js';
 import { streakGift, winsToNextTier, addBundles } from '../game/winStreak.js';
 import { StepRuler } from './StepRuler.js';
-import { BridgeLayer } from './BridgeLayer.js';
+import { SwapLayer } from './SwapLayer.js';
 import { DemoCard, hasDemo } from '../screens/DemoCard.js';
 import { TrafficLights } from './TrafficLights.js';
 import { waveTagAt, wavesFor } from '../director/TrafficRules.js';
@@ -674,10 +674,9 @@ async function main() {
   // ProgressManager.introducedCarTypes). The old flow re-showed cards mid-level
   // whenever a refill spawned a type (localStorage key + no backfill).
   let carTypeIntroCard    = null;  // active intro card (only one at a time)
-  // LINK hints, planks, snaps over the road (bridges.js); planks are laid from where the 3D cars
-  // are DRAWN each frame, so they ride the glide.
-  const bridgeLayer       = new BridgeLayer(layers.get('particleLayer'), { posOf: (_lane, car) => gameRenderer3D.carScreenPos(car) });
-  let _onBridgeMade       = null;  // the guided first bridge (L6) waits on this
+  // CAR SWAP moments over the road (swap.js): the drag band, the swap rings, a refused touch; drawn
+  // where the 3D cars are DRAWN each frame, so they ride the glide.
+  const swapLayer         = new SwapLayer(layers.get('particleLayer'), { posOf: (_lane, car) => gameRenderer3D.carScreenPos(car) });
   let carTypeIntroTimer   = null;  // setTimeout handle for level-start intro delay
   let levelStartCardsTimer = null; // level-start tour / tip cards, shown after the splash
 
@@ -857,8 +856,7 @@ async function main() {
     carDir.setLevel(typeof cfg.id === 'number' ? cfg.id : 1);
     carDir.setSpawnScript(cfg.spawnScript ?? null);   // §3c staged boss waves (INFRA-C)
     carDir.setWaves(wavesFor(cfg));                    // waves: crests keyed on goal progress (same impl as the sim)
-    carDir.setTraits(cfg.traits ?? null, cfg.colors);  // V2 special cars (TrafficRules; speeders boosted for bridges)
-    carDir.setPairBias(bridgesEnabledFor(cfg) ? PAIR_P : 0);   // side-by-side pairs to bridge (bridges.js)
+    carDir.setTraits(cfg.traits ?? null, cfg.colors);  // V2 special cars (TrafficRules; speeders boosted)
     carDir.setConvoy(cfg.convoy ?? null);              // motorbike-only lanes
     carDir.setColorScript(cfg.firstColors ?? null);    // L1: a run of reds, then the first blue
     gs.firstColors = cfg.firstColors ?? null;
@@ -866,12 +864,13 @@ async function main() {
     gs.lights = cfg.lights ?? null;                    // traffic lights (TrafficRules.laneHeld)
     trafficLights.setLights(gs.lights);
     gs.streakEnabled = streakEnabledFor(cfg);           // V2 Hot Streak
-    gs.bridgesEnabled = bridgesEnabledFor(cfg);         // BRIDGES across lanes (bridges.js)
-    gs.bridges.length = 0;
-    bridgeLayer.reset();
+    gs.swapEnabled = swapEnabledFor(cfg);               // CAR SWAP (swap.js), one per turn
+    gs.swapsLeft = 1; gs.swappedLanes.length = 0;
+    swapLayer.reset();
     streakMeter.setEnabled(gs.streakEnabled);
     streakMeter.reset();
     shooterDir.setColorBias(cfg.shooterColorWeights ?? null);   // §3c L10 v2 supply bias
+    shooterDir.setDoubleChance(doubleChanceFor(cfg));            // double bombs from the swap level (swap.js)
   }
 
   // ── Core level-start routine ──────────────────────────────────────────────
@@ -2377,38 +2376,46 @@ async function main() {
   gameLoop._onAdvance = () => {
     gameRenderer3D.onAdvance();
     _teachSecondColour();
-    _teachBridge();
+    _teachSwap();
     _noticeSpeeder();
   };
-  // L6 (introSchedule bridge_guide): the first time two same-colour cars sit side by side on the
-  // bridges level, the game pauses with a hand dragging one onto the other on the REAL board
-  // (TutorialOrchestrator, like the bench: input stays open, the real drag completes it through
-  // onBridge -> completeIfActive('bridge')). Once ever.
-  let _bridgeTutPair = null;   // the pair the guided first bridge points at (released when it stops being bridgeable)
-  function _teachBridge() {
-    const key = 'bridge_guide';
-    if (!gs.bridgesEnabled || gs.isOver || gs.bridges.length || featureBanners.has(key)) return;
+  // L6 (introSchedule car_swap_guide): the first time a swap would line two same-colour cars up at the
+  // front of a lane (a double bomb then takes both), the game pauses with a hand dragging one car
+  // onto the other on the REAL board (TutorialOrchestrator, like the bench: input stays open, the
+  // real drag completes it through onSwap -> completeIfActive('car_swap')). Once ever.
+  let _swapTutPair = null;   // the swap the guide points at (released when it stops being possible)
+  function _usefulSwaps() {
+    if (!gs.swapEnabled || gs.isOver || (gs.swapsLeft ?? 0) <= 0) return [];
+    return swapOptions(gs.lanes, gs.activeLaneCount).filter(o => [[o.a, o.b], [o.b, o.a]].some(([out, inn]) => {
+      const cars = gs.lanes[out.lane].cars;
+      return cars[1] === out.car && cars[0] && cars[0].color === inn.car.color && (cars[0].armor ?? 0) === 0;
+    }));
+  }
+  function _teachSwap() {
+    const key = 'car_swap_guide';
+    if (!gs.swapEnabled || gs.isOver || featureBanners.has(key)) return;
     if (currentLevelIsDaily || !reactiveAllowed(key, levelManager.levelNumber)) return;
-    const pairs = eligiblePairs(gs.lanes, gs.activeLaneCount, gs.bridges);
-    const p = pairs.find(q => gs.lanes[q.a.lane].frontCar() === q.a.car) ?? pairs[0];
+    const p = _usefulSwaps()[0];
     if (!p) return;
-    const A = () => ({ x: getLaneScreenX(p.a.lane), y: posToScreenY(p.a.car.position) });
-    const B = () => ({ x: getLaneScreenX(p.b.lane), y: posToScreenY(p.b.car.position) });
-    const stillThere = () => !gs.isOver && gs.bridgesEnabled && !gs.bridges.length
-      && eligiblePairs(gs.lanes, gs.activeLaneCount, gs.bridges).some(q => q.a.car === p.a.car && q.b.car === p.b.car);
+    // The hand starts on the car that LEAVES the lane it lines up (the one behind the front car).
+    const aOut = gs.lanes[p.a.lane].cars[1] === p.a.car && gs.lanes[p.a.lane].cars[0]?.color === p.b.car.color;
+    const [from, to] = aOut ? [p.a, p.b] : [p.b, p.a];
+    const A = () => ({ x: getLaneScreenX(from.lane), y: posToScreenY(from.car.position) });
+    const B = () => ({ x: getLaneScreenX(to.lane), y: posToScreenY(to.car.position) });
+    const stillThere = () => !gs.isOver && gs.swapEnabled && _usefulSwaps().some(q => q.a.car === p.a.car && q.b.car === p.b.car);
     setTimeout(() => {
-      if (!stillThere() || featureBanners.has(key)) return;   // the pair is gone: try again on a later advance
+      if (!stillThere() || featureBanners.has(key)) return;   // the chance is gone: try again on a later advance
       featureBanners.mark(key);
-      _bridgeTutPair = { pair: p, stillThere };
+      _swapTutPair = { pair: p, stillThere };
       tutOrch.start({
-        id: 'bridge', text: 'DRAG ONE CAR ONTO THE OTHER',
+        id: 'car_swap', text: 'DRAG ONE CAR ONTO THE OTHER',
         bounds: () => { const a = A(), b = B(); return { x: Math.min(a.x, b.x) - 46, y: Math.min(a.y, b.y) - 44, w: Math.abs(b.x - a.x) + 92, h: 88 }; },
         handStart: A(), handEnd: B(), pauseGame: true,
       });
     }, 500);
   }
   // L9 (introSchedule speeder): the first flame car on the visible road opens the SPEEDERS demo
-  // (two steps a turn, the bridge snaps: bridge it in front, then shoot). Once ever.
+  // (two steps a turn: shoot it first). Once ever.
   function _noticeSpeeder() {
     if (gs.isOver || currentLevelIsDaily || !reactiveAllowed('speeder', levelManager.levelNumber)) return;
     const seen = gs.lanes.slice(0, gs.activeLaneCount).some(l => l.cars.some(c => c.trait === 'speeder' && c.row >= 1));
@@ -2451,31 +2458,11 @@ async function main() {
   // neighbours' explosions in 3D; a CHAIN tag over the last car it took. The kill sound, tokens
   // and shake already escalate with the shot's kill count (onHit), which includes these.
 
-  // BRIDGES (bridges.js): the hit ran along the player's bridges. Arcs from the hit car to each
-  // bridged car and their flashes/explosions in 3D; a BRIDGE tag over the last car it took. The
-  // kill sound, tokens and shake already escalate with the shot's kill count (onHit).
-  gameLoop._onBridgeBlast = (hits, laneIdx, srcPos, laneKills = 1) => {
-    gameRenderer3D.onBridgeBlast(hits.map(h => ({
-      fromLane: laneIdx, fromPos: srcPos, lane: h.lane, position: h.car.position,
-      color: h.car.color, destroyed: h.destroyed,
-    })));
-    bridgeLayer.onBlast(hits, laneIdx, srcPos);
-    const taken = hits.filter(h => h.destroyed);
-    if (!taken.length) return;
-    const last = taken[taken.length - 1];
-    floatingTexts.push(spawnFloatingText(
-      layers.get('particleLayer'),
-      getLaneScreenX(last.lane), posToScreenY(last.car.position) - 30,
-      `BRIDGE x${taken.length + laneKills}!`, 0xffcc44,
-    ));
-    audio.play('kill_ding');
-    haptics.heavy();
-  };
-  // A bridge broke on its own (a speeder moved on, a chameleon flipped, a crash): the beam snaps.
-  gameRenderer3D.onPairJoined = (laneA, carA, laneB, carB) => bridgeLayer?.onJoined(laneA, carA, laneB, carB);
-  gameLoop._onBridgeSnap = (bridges) => {
-    bridgeLayer?.onSnap(bridges);
-    audio.play('armor_clang');
+  // CAR SWAP (swap.js): two cars traded lanes (free, one per turn). The cars cross in 3D, gold rings.
+  gameLoop._onSwap = (laneA, laneB, carA, carB) => {
+    gameRenderer3D.onSwap(laneA, laneB, carA, carB);
+    swapLayer.onSwapped(laneA, carA, laneB, carB);
+    audio.play('tutorial_ding');
     haptics.light?.();
   };
   gameLoop._onColorBomb = (color, killed) => {
@@ -2565,19 +2552,21 @@ async function main() {
         _showColorPicker(car.color);
       },
       isShotInFlight: () => gameLoop._shotInFlight(),
-      // BRIDGES (bridges.js): drag car -> same-colour car beside it. Free action.
-      getBridgeable: () => gs.bridgesEnabled && !gs.isOver ? eligiblePairs(gs.lanes, gs.activeLaneCount, gs.bridges) : [],
-      onBridge: (laneA, carA, laneB, carB) => {
-        const made = gameLoop.addBridge(laneA, carA, laneB, carB);
-        if (!made) return false;
-        bridgeLayer?.onMade(laneA, carA, laneB, carB);
-        audio.play('tutorial_ding');
-        haptics.light?.();
-        tutOrch.completeIfActive('bridge');
-        _onBridgeMade?.();
+      // CAR SWAP (swap.js): drag a car onto a car in the same row, any lane. Free, one per turn.
+      getSwappable: () => gs.swapEnabled && !gs.isOver ? swapOptions(gs.lanes, gs.activeLaneCount) : [],
+      canSwapNow:   () => (gs.swapsLeft ?? 0) > 0,
+      onSwap: (laneA, carA, laneB, carB) => {
+        if (!gameLoop.swapCars(laneA, carA, laneB, carB)) return false;   // _onSwap plays the moment
+        tutOrch.completeIfActive('car_swap');
         return true;
       },
-      onBridgeDrag: (info) => bridgeLayer?.setDrag(info),
+      onSwapDrag: (info) => swapLayer?.setDrag(info),
+      onSwapRefused: (hit) => {
+        swapLayer?.onRefused(hit.lane, hit.car);
+        gameRenderer3D.wiggleCar?.(hit.car);
+        audio.play('armor_clang');
+        haptics.light?.();
+      },
       onDeployFromBench: (shooter, laneIdx, release) => {
         if (laneIdx >= gs.activeLaneCount) return false;
         gameRenderer3D.setDropStart(laneIdx, release);   // bomb travels FROM release
@@ -2761,12 +2750,11 @@ async function main() {
     trafficLights.setVisible(!gs.isOver);
     stepRuler.setVisible(!gs.isOver);
     stepRuler.update(dt, gs);
-    bridgeLayer.setVisible(!gs.isOver);
-    bridgeLayer.update(dt, gs);
-    if (_bridgeTutPair && tutOrch.activeId() === 'bridge' && !_bridgeTutPair.stillThere()) { tutOrch.dismiss(); _bridgeTutPair = null; }
-    else if (_bridgeTutPair && tutOrch.activeId() !== 'bridge') _bridgeTutPair = null;
+    swapLayer.setVisible(!gs.isOver);
+    swapLayer.update(dt, gs);
+    if (_swapTutPair && tutOrch.activeId() === 'car_swap' && !_swapTutPair.stillThere()) { tutOrch.dismiss(); _swapTutPair = null; }
+    else if (_swapTutPair && tutOrch.activeId() !== 'car_swap') _swapTutPair = null;
     hudRenderer.comboHeld = tutOrch.activeId() !== null;   // the combo never covers a hint's cars (PrimeTestLab S-01)
-    gameRenderer3D.setPairs(gs.bridgesEnabled && !gs.isOver ? gs.bridges : []);   // bridged pairs = one vehicle
     trafficLights.update(dt, gs.trafficMoves ?? 0);
 
     // WAVES: name each crest as it starts (TrafficRules.waveTagAt) — the player should read the
@@ -2991,13 +2979,16 @@ async function main() {
         inventory: progress.getInventory(), coins: progress.coins }),
       getBoosterState: () => boosterState,
       getBench: () => Array.from({ length: benchStorage.size }, (_, i) => benchStorage.getSlot(i)?.color ?? null),
-      // BRIDGES (bridges.js): what is bridged, what could be, and make one without the gesture.
-      bridges:    () => gs.bridges.map(b => ({ a: { lane: b.a.lane, row: b.a.car.row, color: b.a.car.color }, b: { lane: b.b.lane, row: b.b.car.row, color: b.b.car.color } })),
-      bridgeable: () => (gs.bridgesEnabled ? eligiblePairs(gs.lanes, gs.activeLaneCount, gs.bridges) : []).map(p => ({ a: { lane: p.a.lane, row: p.a.car.row, color: p.a.car.color }, b: { lane: p.b.lane, row: p.b.car.row, color: p.b.car.color } })),
+      // CAR SWAP (swap.js): what could be swapped (useful = lines two same-colour cars up), the
+      // turn's budget, and a swap without the gesture (lanes + rows; through the real input callback).
+      swappable:  () => (gs.swapEnabled ? swapOptions(gs.lanes, gs.activeLaneCount) : []).map(p => ({ a: { lane: p.a.lane, row: p.a.car.row, color: p.a.car.color }, b: { lane: p.b.lane, row: p.b.car.row, color: p.b.car.color } })),
+      usefulSwaps: () => _usefulSwaps().map(p => ({ a: { lane: p.a.lane, row: p.a.car.row, color: p.a.car.color }, b: { lane: p.b.lane, row: p.b.car.row, color: p.b.car.color } })),
+      swapState:  () => ({ enabled: gs.swapEnabled, left: gs.swapsLeft, made: gs.swapsMade, multiKills: gs.swapMultiKills }),
       showDemo:   (key) => { if (hasDemo(key)) _presentGuide(key, ''); return hasDemo(key); },   // open a DemoCard by scene key (review captures)
-      makeBridge: (laneA, laneB) => {
-        const p = (gs.bridgesEnabled ? eligiblePairs(gs.lanes, gs.activeLaneCount, gs.bridges) : []).find(q => q.a.lane === Math.min(laneA, laneB) && q.b.lane === Math.max(laneA, laneB));
-        return p ? dragDrop._onBridge(p.a.lane, p.a.car, p.b.lane, p.b.car) : false;
+      makeSwap: (laneA, rowA, laneB, rowB) => {
+        const at = (l, r) => gs.lanes[l]?.cars.find(c => Math.abs(c.row - r) < 1e-6);
+        const a = at(laneA, rowA), b = at(laneB, rowB);
+        return a && b ? dragDrop._onSwap(laneA, a, laneB, b) : false;
       },
       startDaily: () => { [titleScreen, levelSelectScreen, winScreen].forEach(x => x?.destroy()); titleScreen = levelSelectScreen = winScreen = null; startDailyChallenge(); },
       stageTop: (x, y) => {

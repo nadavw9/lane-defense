@@ -1,7 +1,7 @@
 // demoScenes — the moving picture behind every first-time explanation (DemoCard.js). One entry per
 // guide key (guideContent CARDS); a key without a scene falls back to the text GuideCard (only the
 // cards that point at a REAL board element with a hand: second_colour, the L1 tour, the guided
-// first bridge). Copy stays short: the picture does the explaining. Owner, 2026-10-31: "assume
+// first car swap). Copy stays short: the picture does the explaining. Owner, 2026-10-31: "assume
 // people forward every explanation without reading".
 //
 // Rows: 0 far, 2 nearest the red line. Lanes: 0 left. Times in seconds from the loop start;
@@ -28,22 +28,25 @@ export const DEMO_SCENES = {
       steps: [[0.2, 'tag', 'CLOSEST!', 1], [0.8, 'shot', 0, 1], [1.45, 'boom', 1], [1.5, 'advance'], [2.1, 'shot', 1, 0], [2.75, 'boom', 0], [2.8, 'advance']],
     },
   },
-  bridge: {
-    ribbon: 'NEW!', title: 'BRIDGES', sub: 'DRAG CAR TO CAR',
-    caption: 'Same color, side by side: bridge them. One hit takes both!',
+  car_swap: {
+    ribbon: 'NEW!', title: 'SWITCH CARS', sub: 'DRAG CAR TO CAR',
+    caption: 'Same row? Switch two cars. Line up one color: a double bomb takes both!',
     scene: {
-      lanes: 2, cars: [{ lane: 0, row: 2, color: 'Blue', type: BIG }, { lane: 1, row: 2, color: 'Blue', type: BIG }],
-      bombs: ['Blue', 'Red'], loop: 4.6,
-      steps: [[0.4, 'bridge', 0, 1], [1.5, 'shot', 0, 0], [2.1, 'hit', 1], [2.15, 'boom', 0], [2.15, 'boom', 1], [2.3, 'tag', 'ONE SHOT, TWO CARS!']],
+      // Lane 0 holds red then blue; lane 1 blue then red. Switch the two back cars: lane 0 is red,
+      // red, and one DOUBLE red bomb takes both.
+      lanes: 2, cars: [{ lane: 0, row: 2, color: 'Red', type: BIKE }, { lane: 0, row: 1, color: 'Blue', type: BIKE },
+                       { lane: 1, row: 2, color: 'Blue', type: BIKE }, { lane: 1, row: 1, color: 'Red', type: BIKE }],
+      bombs: ['Red*2', 'Blue'], loop: 5.0,
+      steps: [[0.4, 'swap', 0, 1, 1], [1.2, 'tag', 'SWITCHED!'], [1.8, 'shot', 0, 0], [2.45, 'boom', 0, 2], [2.6, 'boom', 0, 1], [2.75, 'tag', 'ONE BOMB, TWO CARS!']],
     },
   },
   speeder: {
     ribbon: 'HEADS UP', title: 'SPEEDERS', sub: 'TWO STEPS A TURN',
-    caption: 'A flame car breaks its bridge when it moves. Bridge it in front, then shoot!',
+    caption: 'A flame car moves two steps a turn. Stop it first!',
     scene: {
-      lanes: 2, cars: [{ lane: 0, row: 1, color: 'Red', type: BIG, trait: 'speeder' }, { lane: 1, row: 1, color: 'Red', type: BIG }],
-      bombs: ['Red'], loop: 5.0,
-      steps: [[0.3, 'bridge', 0, 1, 1], [1.4, 'advance'], [1.8, 'snap', 0, 1], [2.9, 'tag', 'IT RAN AHEAD!', 0]],
+      lanes: 2, cars: [{ lane: 0, row: 0, color: 'Red', type: BIKE, trait: 'speeder' }, { lane: 1, row: 1, color: 'Blue', type: BIKE }],
+      bombs: ['Red', 'Blue'], loop: 4.6,
+      steps: [[0.3, 'tag', 'TWO STEPS!', 0], [0.9, 'advance'], [1.8, 'shot', 0, 0], [2.45, 'boom', 0], [2.7, 'tag', 'STOPPED!', 0]],
     },
   },
   combo: {
@@ -131,19 +134,20 @@ export const DEMO_SCENES = {
     ribbon: 'EARNED!', title: 'FREEZE EARNED', sub: '3 CARS WITH ONE BOMB',
     caption: 'Three cars in one shot earn a FREEZE. Tap it for a free shot',
     scene: {
-      // A bridged pair plus a charged shot that carries into the next car of the lane: three in one.
-      lanes: 2, cars: [{ lane: 0, row: 2, color: 'Red', type: BIKE }, { lane: 1, row: 2, color: 'Red', type: BIKE }, { lane: 0, row: 1, color: 'Red', type: BIKE }],
-      bombs: ['Red'], boosters: ['freeze'], loop: 4.4,
-      steps: [[0.3, 'bridge', 0, 1], [1.0, 'glow', 0], [1.6, 'shot', 0, 0], [2.2, 'hit', 1], [2.25, 'boom', 0, 2], [2.25, 'boom', 1], [2.35, 'boom', 0, 1], [2.6, 'tag', 'x3!'], [3.3, 'boosterPlus', 'freeze']],
+      // A charged double bomb (four hits) runs down a lane of three red motorbikes: three in one.
+      lanes: 2, cars: [{ lane: 0, row: 2, color: 'Red', type: BIKE }, { lane: 0, row: 1, color: 'Red', type: BIKE }, { lane: 0, row: 0, color: 'Red', type: BIKE }, { lane: 1, row: 2, color: 'Blue', type: BIKE }],
+      bombs: ['Red*2'], boosters: ['freeze'], loop: 4.4,
+      steps: [[0.5, 'glow', 0], [1.2, 'shot', 0, 0], [1.85, 'boom', 0, 2], [2.0, 'boom', 0, 1], [2.15, 'boom', 0, 0], [2.4, 'tag', 'x3!'], [3.1, 'boosterPlus', 'freeze']],
     },
   },
   colour_change_earned: {
     ribbon: 'EARNED!', title: 'COLOR SWAP EARNED', sub: '2 MULTI-BLASTS IN A ROW',
     caption: 'Two multi-blast shots in a row earn a COLOR SWAP',
     scene: {
-      lanes: 2, cars: [{ lane: 0, row: 2, color: 'Red', type: BIKE }, { lane: 1, row: 2, color: 'Red', type: BIKE }, { lane: 0, row: 1, color: 'Blue', type: BIKE }, { lane: 1, row: 1, color: 'Blue', type: BIKE }],
-      bombs: ['Red', 'Blue'], boosters: ['swap'], counter: 'x0', loop: 5.0,
-      steps: [[0.3, 'bridge', 0, 1], [1.1, 'shot', 0, 0], [1.7, 'hit', 1], [1.75, 'boom', 0], [1.75, 'boom', 1], [1.8, 'counter', 'x1'], [1.85, 'advance'], [2.4, 'bridge', 0, 1], [3.2, 'shot', 1, 0], [3.8, 'hit', 1], [3.85, 'boom', 0], [3.85, 'boom', 1], [3.9, 'counter', 'x2'], [4.2, 'boosterPlus', 'swap']],
+      // Two double bombs, each into a lane of two same-colour cars: two multi-blasts in a row.
+      lanes: 2, cars: [{ lane: 0, row: 2, color: 'Red', type: BIKE }, { lane: 0, row: 1, color: 'Red', type: BIKE }, { lane: 1, row: 2, color: 'Blue', type: BIKE }, { lane: 1, row: 1, color: 'Blue', type: BIKE }],
+      bombs: ['Red*2', 'Blue*2'], boosters: ['swap'], counter: 'x0', loop: 5.0,
+      steps: [[0.4, 'shot', 0, 0], [1.05, 'boom', 0, 2], [1.2, 'boom', 0, 1], [1.3, 'counter', 'x1'], [2.0, 'shot', 1, 1], [2.65, 'boom', 1, 2], [2.8, 'boom', 1, 1], [2.9, 'counter', 'x2'], [3.6, 'boosterPlus', 'swap']],
     },
   },
   first_kill: {

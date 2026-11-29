@@ -49,7 +49,7 @@ export const CARDS = {
   lane_3:          { title: 'THREE LANES', text: 'Three lanes. Stop the car nearest the red line first!', target: 'road' },
   // In play on L1, when the first blue car reaches the front (GameApp puts the hand on the blue bomb).
   second_colour:   { title: 'A BLUE CAR!', text: 'A red bomb bounces off it. A bomb only hurts cars of its own color: drag the BLUE one!', target: 'bombs' },
-  bridge:          { title: 'BRIDGES', text: 'Drag a car onto the same-color car beside it to bridge them. One hit takes both!', target: 'road' },
+  car_swap:        { title: 'SWITCH CARS', text: 'Drag a car onto a car in its row: they switch lanes. One switch a turn. Line up one color: a DOUBLE bomb takes both!', target: 'road' },
   combo:           { title: 'COMBO!', text: 'Destroy cars quickly, one after another, for bonus coins.', target: 'goal' },
   supercharge:     { title: 'SUPERCHARGE', text: 'Destroy a car 5 shots in a row to charge the bombs in front. Fire one: it hits twice!', target: 'bombs' },
   goal_colour:     { title: 'A COLOR GOAL', text: 'Only cars of this color count toward the goal.', target: 'goal' },
@@ -69,8 +69,8 @@ export const CARDS = {
   combo_hint_L2:   null,   // folded into combo
   first_miss:      { title: 'WRONG COLOR',    text: 'No damage! A bomb only hurts cars of its own color.' },
   wave_incoming:   { title: 'WAVES!',         text: 'Traffic comes in waves. Keep a FREEZE or a BOMB for the crests!', target: 'road' },
-  bridge_guide:    { title: 'BRIDGE THEM!',   text: 'Drag one car onto the other.', target: 'road' },   // hand on the REAL pair (TutorialOrchestrator), L6
-  speeder:         { title: 'SPEEDERS',       text: 'A flame car moves two steps a turn and breaks its bridge. Bridge it in front, then shoot!', target: 'road' },
+  car_swap_guide:  { title: 'SWITCH THEM!',   text: 'Drag one car onto the other.', target: 'road' },   // hand on the REAL cars (TutorialOrchestrator), L6
+  speeder:         { title: 'SPEEDERS',       text: 'A flame car moves two steps a turn. Stop it first!', target: 'road' },
   hp_miss:         null,   // the animated NEW VEHICLE card (L3 car, L5 van) already shows the shrink
   streak_charged:  { title: 'POWER SHOT!',     text: 'Your front bombs are charged. Fire one: it hits twice! The others lose the charge.', target: 'bombs' },
   colorchange_use: null,   // taught by the L9 COLOUR CHANGE card

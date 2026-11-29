@@ -319,36 +319,24 @@ export class GameRenderer3D {
     }, lastMs + 30);
   }
 
-  /**
-   * BRIDGE BLAST (bridges.js): `steps` in the order they happened, each
-   * { fromLane, fromPos, lane, position, color, destroyed }. Lane by lane, 90 ms apart:
-   * the arc jumps, the neighbour flashes, and (if it died) explodes a beat later.
-   */
-  onBridgeBlast(steps = []) {
-    steps.forEach((s, i) => {
-      this._later(() => {
-        this._particles?.spawnArc(s.fromLane, s.fromPos, s.lane, s.position, s.color);
-        this._particles?.spawnFlash(s.lane, s.color, s.position, 0.8);
-        if (!s.destroyed) return;
-        this._later(() => {
-          this._particles?.spawnExplosion(s.lane, s.color, 1.5, s.position);
-          this._cameraFX?.shake(0.12, 0.14);
-        }, 70);
-      }, 40 + i * 90);
-    });
+  /** CAR SWAP (swap.js): the two cars cross to each other's lanes, with a puff where each lands. */
+  onSwap(laneA, laneB, carA, carB) {
+    this._cars?.swapGlide(carA, carB);
+    this._later(() => {
+      this._particles?.spawnFlash(laneA, carB.color, carB.position, 0.45);
+      this._particles?.spawnFlash(laneB, carA.color, carA.position, 0.45);
+    }, 300);
   }
+
+  /** A refused swap: the touched car shakes (Car3D.wiggle). */
+  wiggleCar(car) { this._cars?.wiggle(car); }
 
   /** DEV proof helper: front car's current {x,y} mesh scale in a lane. */
   peekCarScale(laneIdx) { return this._cars?.peekFrontScale(laneIdx) ?? null; }
 
-  /** Stage px where a car is drawn right now (its glide included), or null (BridgeLayer). */
+  /** Stage px where a car is drawn right now (its glide included), or null (SwapLayer). */
   carScreenPos(car) { return this._cars?.screenPosOf(car) ?? null; }
 
-  /** BRIDGED PAIRS: the pairs to draw as one vehicle this frame (Car3D.setPairs). */
-  setPairs(list) { this._cars?.setPairs(list); }
-  /** Set by GameApp: (laneA, carA, laneB, carB) the moment a pair's two cars become one sprite. */
-  set onPairJoined(fn) { this._onPairJoined = fn; if (this._cars) this._cars.onPairJoined = fn; }
-  get onPairJoined() { return this._onPairJoined ?? null; }
 
   /** 3B: highlight the grabbed column's bomb (-1 = none). */
   setSelectedBomb(colIdx) { this._shooters?.setSelectedColumn(colIdx); }
@@ -671,7 +659,6 @@ export class GameRenderer3D {
     const scale   = this._renderScale ?? Math.min(window.devicePixelRatio || 1, 2);
     const pxPerWu = (this._height * scale) / (2 * frustum.halfZe);
     this._cars        = new Car3D(scene, this._lanes);
-    this._cars.onPairJoined = this._onPairJoined ?? null;
     this._shooters    = new Shooter3D(scene, this._columns, pxPerWu);
     if (this._zoneTexUrl) this._shooters.setFloorTexture(this._zoneTexUrl);
     this._shooters.setFloorHidden?.(!!this._backdropOn);

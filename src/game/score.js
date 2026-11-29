@@ -14,7 +14,7 @@
 export const POINTS = { car: 100, multiExtra: 50, chainStep: 25, chainCap: 150 };
 
 /** Points for one shot that hit (`hit`) and destroyed `kills` cars, with `chain` correct shots in a row
- *  before it. Every car destroyed earns the combo bonus, so a bridged pair pays at least what two shots
+ *  before it. Every car destroyed earns the combo bonus, so a double bomb that takes two cars pays at least what two shots
  *  would; a hit that only shrinks a car pays nothing but still extends the combo (nextChain). */
 export function shotPoints(kills, chain, hit = kills > 0) {
   const k = Math.max(0, kills);

@@ -8,7 +8,8 @@
 // DragDrop drives two transient visual states:
 //   draggingSlot  — which slot is being dragged FROM (shown as empty)
 //   setHighlight  — which slot to blue-highlight as a drop target
-import { Sprite, Graphics, Text, Assets } from 'pixi.js';
+import { Sprite, Graphics, Text, Assets, Texture } from 'pixi.js';
+import { pixiTwinTexture } from './twinBomb.js';
 import { COL_W } from './ShooterRenderer.js';
 import { PX_PER_WU, BOMB_R, bombSlotScreenY, bombSlotRenderedBottom } from '../renderer3d/projection.js';
 import { BAR_Y } from './BoosterBar.js';
@@ -230,7 +231,9 @@ export class BenchRenderer {
 
         // Idle sprite centred in its slot (the damage number it used to make room for is gone).
         const sp        = this._sprites[i];
-        const tex       = Assets.get(bombUrl(shooter.color));
+        const base      = Assets.get(bombUrl(shooter.color));
+        // DOUBLE bomb: the twin picture (twinBomb.js), same size as a plain bomb's sprite.
+        const tex       = shooter.isDouble ? (pixiTwinTexture(base, shooter.color, Texture) ?? base) : base;
         if (tex) {
           const targetSize = benchSpriteSize();
           if (sp.texture !== tex || sp._benchTargetSize !== targetSize) {

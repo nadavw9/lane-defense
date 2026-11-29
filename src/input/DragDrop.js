@@ -20,7 +20,8 @@
 //
 // Bench highlights during drag from column:
 //   • BLUE ring on the hovered empty bench slot
-import { Graphics, Container, Text, Sprite, Texture } from 'pixi.js';
+import { Graphics, Container, Text, Sprite, Texture, Assets } from 'pixi.js';
+import { pixiTwinTexture } from '../renderer/twinBomb.js';
 import { canTarget } from '../director/TrafficRules.js';
 import {
   ROAD_TOP_Y, ROAD_BOTTOM_Y, frontRowTapMargin,
@@ -37,7 +38,7 @@ import {
   getColumnScreenX, getColScreenW,
   getActiveLaneCount, getActiveColCount, screenToWorldXZ,
 } from '../renderer/PositionRegistry.js';
-import { benchY, benchSlotH } from '../renderer/BenchRenderer.js';
+import { benchY, benchSlotH, bombUrl } from '../renderer/BenchRenderer.js';
 import { bombSlotScreenY, PX_PER_WU, BOMB_R, laneDropBottomY } from '../renderer3d/projection.js';
 
 // Re-export color map so we can use it without a circular dep on ShooterRenderer.
@@ -164,7 +165,7 @@ export class DragDrop {
     benchRenderer,
     { onDeploy, onDeployFromBench, onBenchStore, onColorMismatch, onBenchFull, onBombPlaced,
       onLaneHover, onLaneClear, getColorBombArmed, onColumnPickup, onColorChangeTap,
-      isShotInFlight, onBridge, getBridgeable, onBridgeDrag } = {},
+      isShotInFlight, onSwap, getSwappable, canSwapNow, onSwapDrag, onSwapRefused } = {},
     boosterState = null,
     _unused = null,
     firingSlots = null,
@@ -196,14 +197,17 @@ export class DragDrop {
     // GameLoop also refuses a deploy while a shot waits out its hit-stop (firingSlots is
     // already clear then), so the input guard must ask the loop, not just the slots.
     this._isShotInFlight = isShotInFlight ?? (() => false);
-    // BRIDGES (bridges.js, 2026-10-31): a drag from a car to the same-colour car beside it.
-    // getBridgeable() -> eligible pairs right now (empty before L6); onBridge(laneA, carA, laneB,
-    // carB) -> true when the loop made it; onBridgeDrag({ from, to, pointer } | null) feeds the
-    // rubber band on the BridgeLayer.
-    this._getBridgeable = getBridgeable ?? (() => []);
-    this._onBridge      = onBridge      ?? (() => false);
-    this._onBridgeDrag  = onBridgeDrag  ?? (() => {});
-    this._bridgeFrom = null; this._bridgeTo = null;
+    // CAR SWAP (swap.js, 2026-11-29): a drag from a car onto a car in the same row, any lane.
+    // getSwappable() -> legal swaps right now, the turn's budget aside (empty before L6);
+    // canSwapNow() -> false when this turn's swap is spent; onSwap(laneA, carA, laneB, carB) ->
+    // true when the loop made it; onSwapDrag({ from, to, pointer } | null) feeds the band on the
+    // SwapLayer; onSwapRefused(hit) -> a car touched with the swap spent (it wiggles).
+    this._getSwappable  = getSwappable  ?? (() => []);
+    this._canSwapNow    = canSwapNow    ?? (() => true);
+    this._onSwap        = onSwap        ?? (() => false);
+    this._onSwapDrag    = onSwapDrag    ?? (() => {});
+    this._onSwapRefused = onSwapRefused ?? (() => {});
+    this._swapFrom = null; this._swapTo = null;
     this._benchReturnEnabled = false;   // L5+ bench-return gate
     // Board depth for the current level — drives the BOMB-booster front-row tap
     // margin (frontRowTapMargin), which is half a ROW interval and therefore
@@ -304,14 +308,15 @@ export class DragDrop {
       return;
     }
 
-    // BRIDGE drag: a finger on a car that has a same-colour partner beside it. Cars live above
-    // the bombs, so this never steals a bomb pickup. Free action, but not during a shot.
+    // SWAP drag: a finger on a car that has a car to trade with in its row. Cars live above the
+    // bombs, so this never steals a bomb pickup. Free action, one per turn, not during a shot.
     if (!this._isShotInFlight()) {
       const hit = this._hitTestCar(x, y);
-      if (hit && this._bridgePartnersOf(hit.car).length) {
-        this._state = 'bridging';
-        this._bridgeFrom = hit; this._bridgeTo = null;
-        this._onBridgeDrag({ from: hit, to: null, pointer: { x, y } });
+      if (hit && this._swapPartnersOf(hit.car).length) {
+        if (!this._canSwapNow()) { this._onSwapRefused(hit); return; }
+        this._state = 'swapping';
+        this._swapFrom = hit; this._swapTo = null;
+        this._onSwapDrag({ from: hit, to: null, pointer: { x, y } });
         return;
       }
     }
@@ -339,12 +344,12 @@ export class DragDrop {
 
   onPointerMove(x, y) {
     if (this.inputBlocked) return;
-    if (this._state === 'bridging') {
+    if (this._state === 'swapping') {
       const hit = this._hitTestCar(x, y);
-      const to = hit && hit.car !== this._bridgeFrom.car
-        && this._bridgePartnersOf(this._bridgeFrom.car).some(p => p.car === hit.car) ? hit : null;
-      this._bridgeTo = to;
-      this._onBridgeDrag({ from: this._bridgeFrom, to, pointer: { x, y } });
+      const to = hit && hit.car !== this._swapFrom.car
+        && this._swapPartnersOf(this._swapFrom.car).some(p => p.car === hit.car) ? hit : null;
+      this._swapTo = to;
+      this._onSwapDrag({ from: this._swapFrom, to, pointer: { x, y } });
       return;
     }
     if (this._state !== 'dragging') return;
@@ -364,7 +369,7 @@ export class DragDrop {
   // The touch was CANCELLED by the system (notification shade, palm rejection, a
   // system gesture) — it is not a release. Visual-only snap-back, no state writes.
   cancel() {
-    if (this._state === 'bridging') { this._endBridgeDrag(); return; }
+    if (this._state === 'swapping') { this._endSwapDrag(); return; }
     if (this._state !== 'dragging') return;
     this._clearHighlights();
     this._benchRenderer?.setHighlight(-1);
@@ -372,12 +377,12 @@ export class DragDrop {
   }
 
   onPointerUp(x, y) {
-    if (this._state === 'bridging') {
-      // Release over the partner makes the bridge; anywhere else (or blocked mid-drag) nothing.
-      const to = this.inputBlocked ? null : this._bridgeTo;
-      const from = this._bridgeFrom;
-      this._endBridgeDrag();
-      if (to) this._onBridge(from.lane, from.car, to.lane, to.car);
+    if (this._state === 'swapping') {
+      // Release over a car it can trade with swaps them; anywhere else (or blocked mid-drag) nothing.
+      const to = this.inputBlocked ? null : this._swapTo;
+      const from = this._swapFrom;
+      this._endSwapDrag();
+      if (to) this._onSwap(from.lane, from.car, to.lane, to.car);
       return;
     }
     if (this.inputBlocked) {
@@ -816,7 +821,7 @@ export class DragDrop {
     return best;
   }
 
-  // ── Bridges ──────────────────────────────────────────────────────────────────
+  // ── Car swap ─────────────────────────────────────────────────────────────────
   // The car under the finger: nearest lane by x, then the car of that lane whose screen row is
   // within half a row of y (cars at row < 1 sit behind the goal band and never count). Returns
   // { lane, car, x, y } with the car's screen centre, or null.
@@ -836,20 +841,20 @@ export class DragDrop {
     return best;
   }
 
-  // The cars this car could be bridged to right now: [{ lane, car }].
-  _bridgePartnersOf(car) {
+  // The cars this car could trade lanes with right now: [{ lane, car }].
+  _swapPartnersOf(car) {
     const out = [];
-    for (const p of this._getBridgeable() ?? []) {
+    for (const p of this._getSwappable() ?? []) {
       if (p.a.car === car) out.push(p.b);
       else if (p.b.car === car) out.push(p.a);
     }
     return out;
   }
 
-  _endBridgeDrag() {
+  _endSwapDrag() {
     this._state = 'idle';
-    this._bridgeFrom = null; this._bridgeTo = null;
-    this._onBridgeDrag(null);
+    this._swapFrom = null; this._swapTo = null;
+    this._onSwapDrag(null);
   }
 
   _hitTestLane(x, y) {
@@ -895,6 +900,17 @@ export class DragDrop {
     const cacheKey = `${color}|${damage}|${isColorBomb ? 1 : 0}`;
     const cached = DragDrop._ghostTexCache.get(cacheKey);
     if (cached) return this._assembleGhost(cached, x, y, color, isColorBomb);
+
+    // DOUBLE bomb: the held bomb is the twin picture (twinBomb.js), spark on the clamp.
+    if (shooter.isDouble && !isColorBomb) {
+      const tex = pixiTwinTexture(Assets.get(bombUrl(shooter.color)), shooter.color, Texture, 220);
+      if (tex) {
+        const S = tex.width;
+        const art = { tex, fuseEndX: S / 2, fuseEndY: S * 0.36, S };
+        DragDrop._ghostTexCache.set(cacheKey, art);
+        return this._assembleGhost(art, x, y, color, isColorBomb);
+      }
+    }
 
     const S = 160;
     const cv = document.createElement('canvas');

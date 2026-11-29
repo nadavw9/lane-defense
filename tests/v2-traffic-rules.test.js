@@ -230,8 +230,8 @@ describe('GameLoop V2 wiring', () => {
 
 describe('simulator parity', () => {
   it('runs a trait level without throwing and reports V2 instrumentation', () => {
-    // Summed over a few seeds: one run can end before a streak completes (the pair-bias draw
-    // for bridges, 2026-10-31, re-rolled the single seed this used to rely on).
+    // Summed over 20 seeds: one run can end before a streak completes, and every change to the random
+    // draws (the bridges pair bias, 2026-10-31; the double bombs, 2026-11-29) re-rolls the seeds.
     const runner = new SimulationRunner({
       colors: ['Red', 'Blue', 'Green'], laneCount: 3, colCount: 3, gridRows: 8, levelId: 12,
       laneTargetCarCount: 2, worldConfig: { hpMultiplier: 0.7, speed: { base: 5, variance: 0 } },
@@ -239,7 +239,7 @@ describe('simulator parity', () => {
       goals: [{ type: 'destroyTotal', count: 25 }],
     });
     const traits = { armorBreaks: 0, powerShots: 0 };
-    for (let seed = 1; seed <= 5; seed++) { const r = runner.runLevel(seed); traits.armorBreaks += r.armorBreaks; traits.powerShots += r.powerShots; }
+    for (let seed = 1; seed <= 20; seed++) { const r = runner.runLevel(seed); traits.armorBreaks += r.armorBreaks; traits.powerShots += r.powerShots; }
     expect(traits.armorBreaks).toBeGreaterThan(0);
     expect(traits.powerShots).toBeGreaterThan(0);
   });

@@ -9,7 +9,8 @@
 //   BOMB         L1   earned in play (every KILLS_PER_BOMB kills) and taught with a pointer
 //   FREEZE       L8   3 free on arrival, first use guided; offered before levels from L9
 //   COLOR SWAP   L21  3 free on arrival, first use guided; offered before levels from L22
-//   RAINBOW      L33  the earned rainbow bomb (3 multi-kill shots) starts here
+//   RAINBOW      L22  the earned rainbow bomb (3 multi-kill shots) starts here (was L33; moved
+//                     up with the car swap, 2026-11-29: double bombs make multi-kills common)
 // Nothing is offered for an ad before OFFERS_FROM (leaders unlock boosters at L6-8), and the
 // win-streak gift waits for WIN_STREAK_FROM (Royal Match's starts at L32).
 //
@@ -18,7 +19,7 @@
 // numeric level, so it uses only unlockedLevel.
 
 export const BOOSTER_UNLOCK_LEVEL = Object.freeze({ bombs: 1, freeze: 8, colorChange: 21 });
-export const RAINBOW_FROM = 33;
+export const RAINBOW_FROM = 22;
 export const OFFERS_FROM = 6;                      // first level a booster may be offered
 export const WIN_STREAK_FROM = 30;                 // first level the win streak shows and pays
 export const UNLOCK_GIFT = 3;                       // free boosters on arrival

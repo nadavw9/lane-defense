@@ -1,5 +1,5 @@
 // Booster pacing (2026-10-18, re-spaced after the top-games research): BOMB at L1, FREEZE at
-// L8, COLOR SWAP at L21, the rainbow bomb from L33. A booster is live on its arrival level
+// L8, COLOR SWAP at L21, the rainbow bomb from L22 (L33 until the car swap, 2026-11-29). A booster is live on its arrival level
 // (taught there, with free ones) and offered before levels only AFTER it, and never before
 // OFFERS_FROM (L6). The win streak waits for L30. Locked boosters are never earned in play.
 import { describe, it, expect, vi } from 'vitest';
@@ -23,7 +23,7 @@ import { Car }             from '../src/models/Car.js';
 describe('schedule', () => {
   it('arrives at the agreed levels', () => {
     expect(BOOSTER_UNLOCK_LEVEL).toEqual({ bombs: 1, freeze: 8, colorChange: 21 });
-    expect(RAINBOW_FROM).toBe(33);
+    expect(RAINBOW_FROM).toBe(22);
     expect(OFFERS_FROM).toBe(6);
     expect(WIN_STREAK_FROM).toBe(30);
   });
@@ -61,7 +61,7 @@ describe('schedule', () => {
   it('the daily challenge uses only how far the player has got', () => {
     expect(unlocksFor('daily', 5).freeze).toBe(false);
     expect(unlocksFor('daily', 30).colorChange).toBe(true);
-    expect(unlocksFor('daily', 30).rainbow).toBe(false);
+    expect(unlocksFor('daily', 20).rainbow).toBe(false);
   });
   it('filterOffered drops what is not offered, and returns null when nothing is left', () => {
     expect(filterOffered({ freeze: 1, colorChange: 1, bombs: 0 }, 9, 9)).toEqual({ freeze: 1, colorChange: 0, bombs: 0 });
@@ -122,8 +122,8 @@ describe('earns', () => {
     loop._updateColorChangeCombo(2); loop._updateColorChangeCombo(2);
     expect(bs.colorChange).toBe(0);
   });
-  it('multi-kills do not charge the rainbow bomb before L33', () => {
-    const { gs, lanes, loop } = setup(unlocksFor(32, 32));
+  it('multi-kills do not charge the rainbow bomb before L22', () => {
+    const { gs, lanes, loop } = setup(unlocksFor(21, 21));
     lineUp(lanes[0], 2);
     loop._resolveShot({ color: 'Red', damage: 5 }, 0);
     expect(gs.multiKillCount).toBe(0);

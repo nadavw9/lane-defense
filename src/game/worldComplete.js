@@ -15,8 +15,8 @@ export const WORLD_REWARD_COINS = 100;
 // One honest line about what the next world brings (introSchedule.js / LevelManager /
 // LateLevels). Keyed by map page. Only things that really arrive in that world.
 export const WORLD_TEASER = {
-  2:  'Yellow cars, gift cars, traffic lights and the new COLOR SWAP booster.',
-  3:  'Rainbow bombs, plated cars and convoys.',
+  2:  'Yellow cars, gift cars, rainbow bombs, traffic lights and the COLOR SWAP booster.',
+  3:  'Plated cars and convoys.',
   4:  'Menders, chameleons, and orange and purple bombs.',
   5:  'Phantom cars hide their color in the fog.',
   6:  'Volatile cargo: one blast pushes every other lane forward.',

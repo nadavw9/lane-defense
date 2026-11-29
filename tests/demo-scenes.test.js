@@ -7,9 +7,9 @@ import { CARDS } from '../src/screens/guideContent.js';
 
 // Cards that stay a GuideCard on purpose: they ring a REAL board element and animate a hand there,
 // or have their own bespoke animated card.
-const HAND_GUIDED = new Set(['second_colour', 'bridge_guide']);
+const HAND_GUIDED = new Set(['second_colour', 'car_swap_guide']);
 const BESPOKE = new Set(['wave_incoming']);
-const OPS = new Set(['shot', 'bounce', 'shrink', 'grow', 'boom', 'advance', 'bridge', 'snap', 'hit', 'tag', 'counter', 'glow', 'unglow',
+const OPS = new Set(['shot', 'bounce', 'shrink', 'grow', 'boom', 'advance', 'swap', 'hit', 'tag', 'counter', 'glow', 'unglow',
   'light', 'freeze', 'boosterTap', 'boosterPlus', 'recolor', 'plate', 'gift', 'surge', 'goalTick', 'wait']);
 
 describe('demo scenes cover the cards', () => {
@@ -20,9 +20,20 @@ describe('demo scenes cover the cards', () => {
     expect(missing).toEqual([]);
   });
 
-  it('the speeder lesson exists (bridge it in front, then shoot)', () => {
+  it('the speeder lesson exists (two steps a turn, stop it first)', () => {
     expect(DEMO_SCENES.speeder).toBeTruthy();
-    expect(DEMO_SCENES.speeder.scene.steps.some(s => s[1] === 'snap')).toBe(true);
+    expect(DEMO_SCENES.speeder.scene.steps.some(s => s[1] === 'advance')).toBe(true);
+  });
+
+  it('the car swap lesson switches two cars, then ONE double bomb takes both reds (2026-11-29)', () => {
+    const S = DEMO_SCENES.car_swap.scene;
+    const ops = S.steps.map(s => s[1]);
+    expect(ops.indexOf('swap')).toBeGreaterThanOrEqual(0);
+    expect(ops.indexOf('swap')).toBeLessThan(ops.indexOf('shot'));
+    const shot = S.steps.find(s => s[1] === 'shot');
+    expect(S.bombs[shot[2]]).toMatch(/\*2$/);                     // a double bomb
+    expect(S.steps.filter(s => s[1] === 'boom' && s[2] === shot[3]).length).toBe(2);
+    expect(S.steps.some(s => s[1] === 'bridge')).toBe(false);
   });
 });
 
@@ -48,12 +59,13 @@ describe('every scene is well-formed', () => {
         last = t;
         if (op === 'shot' || op === 'bounce') { expect(S.bombs[args[0]]).toBeTruthy(); expect(args[1]).toBeLessThan(S.lanes); }
         if (op === 'boosterTap' || op === 'boosterPlus') expect(S.boosters).toContain(args[0]);
-        if (op === 'bridge' || op === 'snap') { expect(Math.abs(args[0] - args[1])).toBe(1); expect(Math.max(args[0], args[1])).toBeLessThan(S.lanes); }
-        if (op === 'bridge') {   // the rule: both cars on the road (row >= 1); a demo must not teach an illegal bridge
-          const row = args[2];
-          const cars = S.cars.filter(c => (c.lane === args[0] || c.lane === args[1]) && (row == null || c.row === row));
-          expect(cars.length).toBeGreaterThanOrEqual(2);
-          expect(cars.every(c => c.row >= 1)).toBe(true);
+        if (op === 'swap') {   // the rule (swap.js): two lanes, the same row on the road, different colours
+          const [la, lb, row] = args;
+          expect(la).not.toBe(lb); expect(Math.max(la, lb)).toBeLessThan(S.lanes);
+          expect(row).toBeGreaterThanOrEqual(1);
+          const a = S.cars.find(c => c.lane === la && c.row === row), b = S.cars.find(c => c.lane === lb && c.row === row);
+          expect(a && b).toBeTruthy();
+          expect(a.color).not.toBe(b.color);
         }
         if (op === 'glow' && typeof args[0] === 'number') expect(S.bombs[args[0]]).toBeTruthy();
       }

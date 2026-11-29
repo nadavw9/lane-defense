@@ -16,17 +16,18 @@ export const LEVEL_START_CARDS = {
   // introduced by their animated NEW VEHICLE card, not listed here; the bench (L13) has its own
   // spotlight tutorial. Colours and traits are announced by the level's hint on its card.
   // L1 teaches the colour match in play (second_colour below, LevelManager firstColors), so L2
-  // adds only the lane. L6 bridges (bridges.BRIDGES_FROM): drag car to car, one hit takes both.
+  // adds only the lane. L6 car swap (swap.SWAP_FROM): drag a car onto a car in its row, they switch
+  // lanes; double bombs arrive with it (one bomb, two same-colour cars in a row).
   2:  ['lane_2'],
   3:  ['lane_3'],
-  6:  ['bridge'],
+  6:  ['car_swap'],
   8:  ['freeze_booster'],
   11: ['supercharge'],
   12: ['goal_colour'],
   21: ['colour_change_booster'],
   23: ['gift_car'],
+  22: ['rainbow_bomb'],
   26: ['traffic_light'],
-  33: ['rainbow_bomb'],
   43: ['convoy'],
 };
 
@@ -46,12 +47,12 @@ export const REACTIVE_WINDOW = {
   second_colour:  [1, 1],
   first_miss:     [1, 2],
   wave_incoming:  [10, 10],   // the first WAVE 1 crest (TrafficRules.WAVES_FROM), an animated card
-  bridge_guide:   [6, 6],     // the first bridgeable pair on the bridges level: hand on the real cars (bridges.BRIDGES_FROM)
-  speeder:        [9, 9],     // the first speeder on the road (L9): the "bridge it in front, then shoot" demo
+  car_swap_guide: [6, 6],     // the first useful swap on the swap level: hand on the real cars (swap.SWAP_FROM)
+  speeder:        [9, 9],     // the first speeder on the road (L9): "two steps a turn, stop it first" demo
   freeze_earned:  [8, 11],
   colour_change_earned: [21, 24],
   streak_charged: [11, 12],
-  rainbow_bomb:   [33, 35],
+  rainbow_bomb:   [22, 24],
   armor_break:    [14, 14],
   plate_break:    [41, 41],
   mender_heal:    [46, 46],

@@ -129,10 +129,15 @@ describe('in-play teaching windows', () => {
   });
 });
 
-describe('chain reaction', () => {
-  it('is taught on the level the rule starts (bridges.BRIDGES_FROM), never a hard level', async () => {
-    const { BRIDGES_FROM } = await import('../src/game/bridges.js');
-    expect(levelStartCards(BRIDGES_FROM)).toContain('bridge');
+describe('car swap', () => {
+  it('is taught on the level the rule starts (swap.SWAP_FROM), the guided first swap on that level only', async () => {
+    const { SWAP_FROM } = await import('../src/game/swap.js');
+    expect(levelStartCards(SWAP_FROM)).toContain('car_swap');
+    expect(REACTIVE_WINDOW.car_swap_guide).toEqual([SWAP_FROM, SWAP_FROM]);
+  });
+  it('the rainbow bomb comes sooner than before (was L33), still after the COLOR SWAP booster', async () => {
+    const { RAINBOW_FROM } = await import('../src/game/boosterUnlocks.js');
+    expect(RAINBOW_FROM).toBe(22);
   });
 });
 

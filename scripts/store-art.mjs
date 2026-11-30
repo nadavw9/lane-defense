@@ -21,11 +21,11 @@ const FONTS = `
 // [file, headline (gold words in *stars*), sub line, background top, background bottom]
 const SHOTS = [
   ['s1-l12.png', 'Match the color, *drop the bomb!*', 'One drag. One boom.', '#3B2580', '#160F3A'],
-  ['s3-bridge.png', 'Link two cars, *one bomb takes both!*', 'Drag a car onto its twin next door', '#2E5A1E', '#10240C'],
+  ['s3-switch.png', 'Switch two cars, *one bomb takes both!*', 'Line up a color for a double bomb', '#2E5A1E', '#10240C'],
   ['s2-l35.png', 'Beat the *traffic lights*', 'Red holds a lane. Plan your shots.', '#24124F', '#07051A'],
   ['s4-l55.png', '*200 levels* to beat', 'From Toy Town to the Starlight Strip and back', '#7A4A12', '#2A1606'],
   ['s5-l65.png', 'Special cars *change the rules*', 'Speeders, armor, chameleons and more', '#1E4A7A', '#0A1A30'],
-  ['s6-map.png', 'Repair *your city*', 'Every win rebuilds a building', '#2A2458', '#100C2A'],
+  ['s6-map.png', 'Bring *color* back to the world', 'Every win paints the map', '#2A2458', '#100C2A'],
   // No price words in captions ("free" included): App Review rejected 'Win streaks = free boosters' (2.3.7, 13 Nov 2026).
   ['s7-win.png', 'Keep your *win streak* going', 'Earn boosters, daily rewards and trophies', '#5A1E6E', '#1E0A28'],
   ['s8-l88.png', 'Stop the jam *before it breaks through*', 'No timers. Think as long as you like.', '#123E4A', '#05161C'],

@@ -44,7 +44,7 @@ export const TOUR_LEVELS = [
   lv(117, 'Steel beams', 'PYRB', { traits: { plated: 0.06, armored: 0.08 }, total: 28 }),
   lv(118, 'Forklift', 'GOBY', { traits: { mender: 0.12, armored: 0.08 }, total: 28 }),
   lv(119, 'Rivets', 'RYPG', { traits: { plated: 0.07 },
-    goals: [goalTrait('plated', 3), goalTotal(18)] }),
+    goals: [goalTotal(18)] }),   // was plated 3 + total 18: waiting for plated cars kept it at 36% at every floor, more doubles did not help; the plates stay as obstacles (2026-12-01)
   lv(120, 'Furnace wave', 'OBRY', { traits: { armored: 0.10, plated: 0.03 }, duration: 130, total: 32, dense: true, milestone: true,
     hint: 'BIG WAVE! Armored escorts in every lane' }),
   lv(121, 'Lunch whistle', 'BGYP', { traits: { mender: 0.06 }, total: 24 }),                     // relief

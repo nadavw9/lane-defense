@@ -382,22 +382,29 @@ export class DemoCard {
         break;
       }
       case 'swap': {
-        // CAR SWAP (swap.js): the hand drags car A onto car B in the same row, then they switch lanes
-        // on a small arc (the one going right passes a little ahead).
+        // CAR SWAP (swap.js), as in the game: the hand picks car A up (it lifts and rides under the
+        // finger along its row); once over car B, B slides over into A's lane (the preview); on
+        // release A settles into B's lane. No line, no rings, no arrows.
         const ca = S._carAt(a[0], a[2] ?? -1), cb = S._carAt(a[1], a[2] ?? -1); if (!ca || !cb) return;
-        S._dragging = { a: ca, b: cb, k: 0 };
-        S._moveHand({ x: ca.c.x, y: ca.c.y + 8 }, { x: cb.c.x, y: cb.c.y + 8 }, 0.7, () => {
+        const la = ca.lane, lb = cb.lane, xa = ca.c.x, xb = cb.c.x, y0 = ca.c.y;
+        S._dragging = { a: ca, b: cb, k: 0, xa, xb };
+        S._scene.setChildIndex(ca.c, S._scene.getChildIndex(S._fx) - 1);   // the held car rides above the others
+        S._moveHand({ x: xa, y: y0 + 8 }, { x: xb, y: y0 + 8 }, 0.8, () => {
           S._hand.visible = false; S._dragging = null;
-          const la = ca.lane, lb = cb.lane, xa = ca.c.x, xb = cb.c.x, y0 = ca.c.y;
           ca.lane = lb; cb.lane = la;
-          S._flash(xa, y0, 0xFFC93C, 18); S._flash(xb, y0, 0xFFC93C, 18);
-          S._tween(0.35, (k) => {
-            const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2, arc = Math.sin(Math.PI * e) * 10;
-            ca.c.x = xa + (xb - xa) * e; ca.c.y = y0 - Math.sign(xb - xa) * arc;
-            cb.c.x = xb + (xa - xb) * e; cb.c.y = y0 - Math.sign(xa - xb) * arc;
-          }, () => { ca.c.y = S._rowY(ca.row); cb.c.y = S._rowY(cb.row); });
+          cb.c.x = xa; cb.c.y = S._rowY(cb.row);
+          S._tween(0.2, (k) => { ca.c.x = xb; ca.c.scale.set(1.15 - 0.15 * k); },
+            () => { ca.c.scale.set(1); S._flash(xb, y0, 0xFFFFFF, 14); S._flash(xa, y0, 0xFFFFFF, 12); });
         });
-        S._tween(0.7, (k) => { if (S._dragging) S._dragging.k = k; });
+        S._tween(0.8, (k) => {
+          const d = S._dragging; if (!d) return;
+          d.k = k;
+          const e = k < 0.15 ? 0 : (k - 0.15) / 0.85;          // a short hold, then the ride
+          ca.c.x = xa + (xb - xa) * e * e * (3 - 2 * e);
+          ca.c.scale.set(1 + 0.15 * Math.min(1, k / 0.15));    // lifted while held
+          const q = Math.max(0, Math.min(1, (k - 0.55) / 0.3)), qe = q * q * (3 - 2 * q);   // B slides over into A's lane
+          cb.c.x = xb + (xa - xb) * qe; cb.c.y = y0 + Math.sin(Math.PI * qe) * 9;
+        });
         break;
       }
       case 'tag': { const car = a[1] != null ? S._front(a[1]) : null; S._float(a[0], car ? car.c.x : S._laneX[Math.floor(S._laneX.length / 2)] || ROAD.x + ROAD.w / 2, car ? car.c.y - 18 : ROAD.y + 50); break; }
@@ -478,14 +485,6 @@ export class DemoCard {
     }
     // Drag band; fx.
     this._beams.clear(); this._fx.clear();
-    if (this._dragging) {
-      const d = this._dragging;
-      const hx = this._hand.x, hy = this._hand.y - 8;
-      this._fx.moveTo(d.a.c.x, d.a.c.y).lineTo(hx, hy).stroke({ color: INK, width: 6, alpha: 0.5 });
-      this._fx.moveTo(d.a.c.x, d.a.c.y).lineTo(hx, hy).stroke({ color: d.k > 0.85 ? 0x2FCC55 : 0xFFFFFF, width: 3 });
-      this._fx.circle(d.a.c.x, d.a.c.y, 20).stroke({ color: 0xFFC93C, width: 3 });
-      if (d.k > 0.85) this._fx.circle(d.b.c.x, d.b.c.y, 22).stroke({ color: 0x2FCC55, width: 3 });
-    }
     for (const f of this._fxList) {
       if (f.kind === 'flash') this._fx.circle(f.x, f.y, f.r).stroke({ color: f.color, width: 5 * f.a, alpha: f.a }).circle(f.x, f.y, f.r * 0.5).fill({ color: 0xFFFFFF, alpha: 0.5 * f.a });
     }

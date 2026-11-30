@@ -77,7 +77,6 @@ import { GuideCard }           from '../screens/GuideCard.js';
 import { tourSteps, stepsFor } from '../screens/guideContent.js';
 import { streakGift, winsToNextTier, addBundles } from '../game/winStreak.js';
 import { StepRuler } from './StepRuler.js';
-import { SwapLayer } from './SwapLayer.js';
 import { DemoCard, hasDemo } from '../screens/DemoCard.js';
 import { TrafficLights } from './TrafficLights.js';
 import { waveTagAt, wavesFor } from '../director/TrafficRules.js';
@@ -674,9 +673,6 @@ async function main() {
   // ProgressManager.introducedCarTypes). The old flow re-showed cards mid-level
   // whenever a refill spawned a type (localStorage key + no backfill).
   let carTypeIntroCard    = null;  // active intro card (only one at a time)
-  // CAR SWAP moments over the road (swap.js): the drag band, the swap rings, a refused touch; drawn
-  // where the 3D cars are DRAWN each frame, so they ride the glide.
-  const swapLayer         = new SwapLayer(layers.get('particleLayer'), { posOf: (_lane, car) => gameRenderer3D.carScreenPos(car) });
   let carTypeIntroTimer   = null;  // setTimeout handle for level-start intro delay
   let levelStartCardsTimer = null; // level-start tour / tip cards, shown after the splash
 
@@ -866,7 +862,6 @@ async function main() {
     gs.streakEnabled = streakEnabledFor(cfg);           // V2 Hot Streak
     gs.swapEnabled = swapEnabledFor(cfg);               // CAR SWAP (swap.js), one per turn
     gs.swapsLeft = 1; gs.swappedLanes.length = 0;
-    swapLayer.reset();
     streakMeter.setEnabled(gs.streakEnabled);
     streakMeter.reset();
     shooterDir.setColorBias(cfg.shooterColorWeights ?? null);   // §3c L10 v2 supply bias
@@ -2461,7 +2456,6 @@ async function main() {
   // CAR SWAP (swap.js): two cars traded lanes (free, one per turn). The cars cross in 3D, gold rings.
   gameLoop._onSwap = (laneA, laneB, carA, carB) => {
     gameRenderer3D.onSwap(laneA, laneB, carA, carB);
-    swapLayer.onSwapped(laneA, carA, laneB, carB);
     audio.play('tutorial_ding');
     haptics.light?.();
   };
@@ -2560,10 +2554,18 @@ async function main() {
         tutOrch.completeIfActive('car_swap');
         return true;
       },
-      onSwapDrag: (info) => swapLayer?.setDrag(info),
+      // The held car follows the finger along its row (clamped to the outer lanes); the car it
+      // would switch with slides over into the held car's lane as a preview. Nothing else is drawn:
+      // no line, no rings, no arrows (owner, 29 Nov; research: the movement is the message).
+      onSwapDrag: (info) => {
+        if (!info) { gameRenderer3D.setSwapHold(null); gameRenderer3D.setSwapTarget(null); return; }
+        const ends = [getLaneScreenX(0), getLaneScreenX(gs.activeLaneCount - 1)];
+        const x = Math.max(Math.min(...ends), Math.min(Math.max(...ends), info.pointer.x));
+        gameRenderer3D.setSwapHold(info.from.car, x);
+        gameRenderer3D.setSwapTarget(info.to?.car ?? null, getLaneScreenX(info.from.lane), info.to ? getLaneScreenX(info.to.lane) : 0);
+      },
       onSwapRefused: (hit) => {
-        swapLayer?.onRefused(hit.lane, hit.car);
-        gameRenderer3D.wiggleCar?.(hit.car);
+        gameRenderer3D.wiggleCar?.(hit.car);   // this turn's switch is used: the car just shakes
         audio.play('armor_clang');
         haptics.light?.();
       },
@@ -2750,8 +2752,6 @@ async function main() {
     trafficLights.setVisible(!gs.isOver);
     stepRuler.setVisible(!gs.isOver);
     stepRuler.update(dt, gs);
-    swapLayer.setVisible(!gs.isOver);
-    swapLayer.update(dt, gs);
     if (_swapTutPair && tutOrch.activeId() === 'car_swap' && !_swapTutPair.stillThere()) { tutOrch.dismiss(); _swapTutPair = null; }
     else if (_swapTutPair && tutOrch.activeId() !== 'car_swap') _swapTutPair = null;
     hudRenderer.comboHeld = tutOrch.activeId() !== null;   // the combo never covers a hint's cars (PrimeTestLab S-01)

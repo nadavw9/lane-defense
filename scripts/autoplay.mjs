@@ -42,7 +42,7 @@ if (!fresh) {
   await p.addInitScript(() => {
     // Seen-before flags so the run measures the GAME, not first-time tutorials
     // (a --fresh run covers the first-time path).
-    if (!localStorage.getItem('lane-defense-v1')) localStorage.setItem('lane-defense-v1', JSON.stringify({ unlockedLevel: 40, coins: 500 }));
+    if (!localStorage.getItem('lane-defense-v1')) localStorage.setItem('lane-defense-v1', JSON.stringify({ unlockedLevel: 200, coins: 500 }));
   });
 }
 await p.goto(process.env.QA_URL ?? 'http://localhost:5173/', { waitUntil: 'networkidle' });
@@ -52,7 +52,7 @@ await p.waitForTimeout(1500);
 const report = [];
 for (const lv of levels) {
   errs = [];
-  await p.evaluate((n) => n > 40 ? window._nav.startDaily() : window._nav.startLevel(n), lv);   // 41 = today's daily challenge
+  await p.evaluate((n) => n === 999 ? window._nav.startDaily() : window._nav.startLevel(n), lv);   // 999 = today's daily challenge (was 41 before the game had 200 levels)
   await p.waitForTimeout(2200);
   const t0 = Date.now();
   const r = await p.evaluate(playLevel, { capMs: 7 * 60 * 1000, swap: !!process.env.SWAP });

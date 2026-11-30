@@ -568,11 +568,38 @@ export class Car3D {
       if (!e) continue;
       e._swapFromX = e.group.position.x - (e._wobbleX ?? 0);
       e._swapT = 0;
+      e._lean = 0; e._leanTo = 0;   // the preview slide is now the real position: glide from there
     }
   }
 
   // A refused swap (this turn's swap is spent): the car shakes in place for a moment.
   wiggle(car) { const e = this._live.get(car); if (e) e._wiggleT = 0; }
+
+  // CAR SWAP drag (2026-11-29, owner: no line between the cars; research: the picked object itself
+  // follows the finger in Puzzle & Dragons, Pokemon Shuffle, auto-chess benches, inventories). The
+  // held car LIFTS (bigger, drawn above the others) and slides along its row under the finger
+  // (`worldX`, null = no finger x yet). Letting go glides it from where it is: to its new lane when
+  // the swap happened (swapGlide restarts the glide), else back home.
+  setSwapHold(car, worldX = null) {
+    const prev = this._held;
+    if (prev && prev !== car) {
+      const e = this._live.get(prev);
+      if (e) { e._holdX = null; e._swapFromX = e.group.position.x - (e._wobbleX ?? 0); e._swapT = 0; }
+    }
+    this._held = car ?? null;
+    const e = car ? this._live.get(car) : null;
+    if (e && worldX != null) e._holdX = worldX;
+  }
+
+  // The car the held one would switch with PREVIEWS the switch: it slides over into the held car's
+  // lane (`dx` world units away; the reorder pattern of home screens and lists), so the player sees
+  // which car goes where even with the held car covering its spot. null slides it back.
+  setSwapTarget(car, dx = 0) {
+    if (this._target && this._target !== car) { const e = this._live.get(this._target); if (e) e._leanTo = 0; }
+    this._target = car ?? null;
+    const e = car ? this._live.get(car) : null;
+    if (e) { e._leanDx = dx; e._leanTo = 1; }
+  }
 
   // Set gridRows so breach row (gridRows-1) is correct for danger aura.
   setGridRows(gridRows) { this._breachRow = gridRows - 1; }
@@ -591,7 +618,7 @@ export class Car3D {
   }
 
   // Where this car is DRAWN right now, in Pixi stage px (the group glides between rows, so an
-  // overlay that reads this rides the car exactly; SwapLayer). null when the car has no mesh yet.
+  // overlay that reads this rides the car exactly). null when the car has no mesh yet.
   screenPosOf(car) {
     const entry = this._live.get(car);
     if (!entry?.group) return null;
@@ -828,7 +855,8 @@ export class Car3D {
           entry._swapT = Math.min(1, entry._swapT + dt / SWAP_DUR);
           const k = entry._swapT < 0.5 ? 2 * entry._swapT * entry._swapT : 1 - Math.pow(-2 * entry._swapT + 2, 2) / 2;
           const dir = Math.sign(laneX - entry._swapFromX);
-          arcZ  = -dir * Math.sin(Math.PI * k) * SWAP_ARC;
+          // The arc grows with the distance: a car dropped right over its new lane barely hops.
+          arcZ  = -dir * Math.sin(Math.PI * k) * SWAP_ARC * Math.min(1, Math.abs(laneX - entry._swapFromX) / CELL);
           laneX = entry._swapFromX + (laneX - entry._swapFromX) * k;
           if (entry._swapT >= 1) entry._swapT = null;
         }
@@ -837,8 +865,22 @@ export class Car3D {
           laneX += Math.sin(entry._wiggleT * 45) * 0.35 * Math.max(0, 1 - entry._wiggleT / 0.4);
           if (entry._wiggleT >= 0.4) entry._wiggleT = null;
         }
+        // CAR SWAP drag: the held car follows the finger along its row and lifts; the target leans.
+        const held = this._held === car;
+        if (held && entry._holdX != null) {
+          entry._holdCur = entry._holdCur == null ? laneX : entry._holdCur + (entry._holdX - entry._holdCur) * Math.min(1, dt * 22);
+          laneX = entry._holdCur;
+        } else entry._holdCur = null;
+        entry._lift = (entry._lift ?? 0) + ((held ? 1 : 0) - (entry._lift ?? 0)) * Math.min(1, dt * 16);
+        entry._lean = (entry._lean ?? 0) + ((this._target === car ? entry._leanTo ?? 0 : 0) - (entry._lean ?? 0)) * Math.min(1, dt * 14);
+        laneX += entry._lean * (entry._leanDx ?? 0);
+        if (entry._popT == null && (entry._lift > 0.002 || this._target === car || entry._liftWas)) {
+          const base = g.userData.baseScale ?? 1;
+          g.scale.setScalar(base * (1 + 0.16 * entry._lift));
+          entry._liftWas = entry._lift > 0.002 || this._target === car;
+        }
         entry._wobbleX = wobbleX;
-        g.position.set(laneX + wobbleX, 0, entry.renderZ + bobZ + arcZ);
+        g.position.set(laneX + wobbleX, 1.2 * entry._lift, entry.renderZ + bobZ + arcZ);
 
         // 2D: spawn motion-blur trail — fade the ghost frames in behind the car.
         if (entry._ghosts) this._updateSpawnGhosts(entry, dt);

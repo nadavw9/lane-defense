@@ -200,8 +200,8 @@ export class DragDrop {
     // CAR SWAP (swap.js, 2026-11-29): a drag from a car onto a car in the same row, any lane.
     // getSwappable() -> legal swaps right now, the turn's budget aside (empty before L6);
     // canSwapNow() -> false when this turn's swap is spent; onSwap(laneA, carA, laneB, carB) ->
-    // true when the loop made it; onSwapDrag({ from, to, pointer } | null) feeds the band on the
-    // SwapLayer; onSwapRefused(hit) -> a car touched with the swap spent (it wiggles).
+    // true when the loop made it; onSwapDrag({ from, to, pointer } | null) moves the
+    // held car (Car3D.setSwapHold); onSwapRefused(hit) -> a car touched with the swap spent (it shakes).
     this._getSwappable  = getSwappable  ?? (() => []);
     this._canSwapNow    = canSwapNow    ?? (() => true);
     this._onSwap        = onSwap        ?? (() => false);

@@ -29,10 +29,14 @@ damage made the swap useless: only motorbikes carried a hit over). Spec:
   right BEHIND it only if it is the bomb's colour (else lost); a supercharge doubles each ball.
   Picture: `src/renderer/twinBomb.js` (two powerballs + yellow clamp on a canvas): Shooter3D queue,
   bench, drag ghost, DemoCard (`'Red*2'` in a scene's bombs). No number on it.
-- **On screen**: drag car onto car (`DragDrop` state `'swapping'`, `getSwappable/canSwapNow/onSwap/
-  onSwapDrag/onSwapRefused`); `SwapLayer` draws the band (green over a legal target), gold rings, and
-  on a refused touch (swap spent) grey switch arrows over the car + `Car3D.wiggle`; `Car3D.swapGlide`
-  crosses the two cars on a small arc (~0.32 s, `_swap-glide-probe.mjs` measures it).
+- **On screen** (owner, 29 Nov, after a 13-game survey: no game draws a line for a swap, the picked
+  object itself moves): drag car onto car (`DragDrop` state `'swapping'`, `getSwappable/canSwapNow/
+  onSwap/onSwapDrag/onSwapRefused`). The held car LIFTS and rides under the finger along its row
+  (`Car3D.setSwapHold`); over a legal partner, the partner slides into the held car's lane as a
+  preview (`Car3D.setSwapTarget`), back if the finger leaves; on release `Car3D.swapGlide` settles
+  both (arc scaled by distance) with a puff each. NO line, rings or arrows on the board; a refused
+  touch (swap spent) is `Car3D.wiggle` + a sound. The arrows glyph (`src/renderer/swapArrows.js`) is
+  only in the static HowToPlay picture. QA: `_swap-cancel-probe.mjs` (let go elsewhere = home, unspent).
 - **Teaching**: L6 start card `car_swap` (DemoCard: switch the back cars, one red double takes both),
   `car_swap_guide` REACTIVE [6,6] (hand on the first USEFUL real swap, completed by the real drag),
   speeder demo rewritten, HowToPlay SWITCH CARS slide (`ART.swap`). UI word is SWITCH (COLOR SWAP is
@@ -403,7 +407,7 @@ real canvas taps) against a dev server and flag stalls, not balance:
 
 | script | what it proves |
 |---|---|
-| `scripts/autoplay.mjs <out> 1 41` (41 = daily) | every level playable to win/lose: emptyBoard, noMove, turnStuck, pauseStuck, dropRefused, rescue resumes, boosters spend, loss history |
+| `scripts/autoplay.mjs <out> 1 200` (999 = the daily; `SWAP=1` plays the car swap) | every level playable to win/lose: emptyBoard, noMove, turnStuck, pauseStuck, dropRefused, rescue resumes, boosters spend, loss history |
 | `scripts/ftue-play.mjs <out> 6` | brand-new save: title → map → card → real mouse drags → win → NEXT |
 | `scripts/booster-qa.mjs <out>` | colour change / freeze / bomb through real taps + armed-bomb-vs-pause regression |
 | `scripts/economy-qa.mjs` | shop → inventory → level → settle |

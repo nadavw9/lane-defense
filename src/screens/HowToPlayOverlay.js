@@ -5,7 +5,7 @@
 // never drift from the art the way the old L22 screenshots did) above a title
 // and two lines of copy. ◀ / ▶ step through; the last slide ends with GOT IT!.
 // Illustration well uses PremiumUI.card (gold-rim indigo) — Play Store chrome parity.
-import { drawSwapArrows } from '../renderer/SwapLayer.js';
+import { drawSwapArrows } from '../renderer/swapArrows.js';
 import { Container, Graphics, Sprite, Assets } from 'pixi.js';
 import { uiIcon, boosterIcon } from '../renderer/UIIcon.js';
 import { panel, ribbon, button, roundButton, titleText, bodyText, backdrop, card, GOLD, GOLD_DEEP, RIBBON } from '../renderer/PremiumUI.js';

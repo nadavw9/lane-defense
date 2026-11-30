@@ -55,7 +55,7 @@ if (pick) {
   await p.mouse.move(B.x, B.y); await p.waitForTimeout(120);
   await shot('03-over-target-green');
   await p.mouse.up();
-  await shot('04a-crossing'); await shot('04b-crossing'); await shot('04c-crossing');
+  await shot('04a-crossing'); await shot('04b-crossing');
   await shot('05-swapped', 900);
   const after = await p.evaluate(() => {
     const gs = window._nav.getGameLoop()._gs, { a, b } = window.__qa;

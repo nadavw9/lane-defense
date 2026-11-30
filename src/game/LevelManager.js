@@ -304,6 +304,7 @@ for (const cfg of PROGRESSION) {
   if (cfg.traits && ((t.ts ?? 1) !== 1 || (t.gb ?? 1) !== 1)) { cfg.baseTraits = cfg.traits; cfg.traits = tuneTraits(cfg.traits, cfg.goals, t.ts ?? 1, t.gb ?? 1); }
   cfg.goals = cfg.goals.map(g => scaleGoal(g, t.gs ?? 1));
   if (t.heft != null) cfg.worldConfig = { ...cfg.worldConfig, heft: t.heft };
+  if (t.dp != null) cfg.doubleBombP = t.dp;   // more double bombs: the last lever for a level too hard at every floor
 }
 
 // COLOR CHANGE is now earned by chaining two strictly-consecutive multi-kills

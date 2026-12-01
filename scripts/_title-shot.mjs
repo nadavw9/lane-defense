@@ -1,13 +1,13 @@
-// Title screen capture: node scripts/_title-shot.mjs <out.png> [unlockedLevel]
+// Captures the title screen (for opening-screen reviews): <out>/<name>.png at DPR 2.
+//   QA_URL=http://localhost:5182/ node scripts/_title-shot.mjs <out> <name>
 import { chromium } from 'playwright';
-const [out, lvArg] = process.argv.slice(2);
-const b = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium-1194/chrome-linux/chrome', args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });
-const p = await b.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
-const lv = Number(lvArg ?? 6);
-await p.addInitScript((u) => { const stars = {}; for (let i = 1; i < u; i++) stars[i] = 2; localStorage.setItem('lane-defense-v1', JSON.stringify({ unlockedLevel: u, stars })); }, lv);
-await p.goto(process.env.QA_URL ?? 'http://localhost:5176/', { waitUntil: 'networkidle' });
+const [out, name = 'title'] = process.argv.slice(2);
+const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });
+const p = await b.newPage({ viewport: { width: Number(process.env.VW ?? 390), height: Number(process.env.VH ?? 844) }, deviceScaleFactor: 2 });
+await p.addInitScript(() => localStorage.setItem('lane-defense-v1', JSON.stringify({ unlockedLevel: 12, coins: 300 })));
+await p.goto(process.env.QA_URL ?? 'http://localhost:5182/', { waitUntil: 'load', timeout: 120000 });
 await p.waitForFunction(() => !!window._nav, null, { timeout: 120000 });
-await p.waitForFunction(() => window._nav.getTitlePlayY?.() != null, null, { timeout: 60000 }).catch(() => {});
-await p.waitForTimeout(2500);
-await p.screenshot({ path: out });
+await p.evaluate(() => { window._nav.cleanAll?.(); window._nav.showTitle(); });
+await p.waitForTimeout(9000);
+await p.screenshot({ path: `${out}/${name}.png` });
 await b.close();

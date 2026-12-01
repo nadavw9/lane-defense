@@ -1,8 +1,8 @@
 // TitleScreen — the first screen.
 //
 //   • The town background art and the TRAFFIC BOMB logo
-//   • The hero: the app icon's car flung out of a BOOM (app-hero.png, baked by
-//     scripts/render-app-icons.mjs), popped in on the first visit, then bobbing
+//   • The hero: the app icon as a tilted tile (cars in lanes; app-hero.png, baked by
+//     scripts/render-title-tile.mjs), popped in on the first visit, then bobbing
 //   • PLAY (opens the next level) with a LEVEL N pill
 //   • MAP, then DAILY / TROPHIES / CHALLENGE / STATS as the player reaches TITLE_UNLOCK
 import { Container, Graphics, Text, Sprite, Assets, Rectangle } from 'pixi.js';
@@ -138,16 +138,16 @@ export class TitleScreen {
     }
     this._shimG = null;   // no shimmer sweep over the image logo
 
-    // ── Hero: the app icon's picture (car flung out of a BOOM by a red bomb), so the store
-    // icon, the splash and the title read as one game (owner, 2026-10-18). It sits on the
-    // road band of the background and bobs gently once the intro has popped it in.
+    // ── Hero: the app icon itself as a tilted tile (cars in lanes; owner's pick 2026-12-01,
+    // option A), so the store icon, the phone icon, the launch screen and the title read as one
+    // game. The PNG carries its rim and shadow (200 px wide: clear of the logo burst and of PLAY).
     const heroTex = Assets.get(`${BASE_URL}sprites/designed/app-hero.png`);
     if (heroTex) {
       const hero = new Sprite(heroTex);
       hero.anchor.set(0.5);
-      this._heroScale = 190 / heroTex.width;
+      this._heroScale = 200 / heroTex.width;
       hero.scale.set(this._heroScale);
-      hero.x = w / 2; hero.y = h * 0.355;  // F-01: raised with PLAY (was 0.405)
+      hero.x = w / 2; hero.y = h * 0.37;   // the tile clears the logo above and PLAY below (was 0.355 for R1)
       this._heroY = hero.y;
       this._container.addChild(hero);
       this._hero = hero;

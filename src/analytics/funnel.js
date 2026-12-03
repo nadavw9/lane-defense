@@ -5,12 +5,31 @@
 //   levels[]       per level: players started / won / won on the first try, attempts
 //   stopAt         players by the highest level they have won (0 = none): where the game loses people
 //   adsPerPlayerDay  ad_shown events per active player-day (a revenue-per-player input)
+//   excluded       players left out, by reason: robot (Google pre-launch), testBuild (test-ads build),
+//                  tester (tester mode), auto (automated browser), listed (ids in `exclude`)
+// Tags come from deviceTags.js; a player is left out if any of their rows carries one.
+// `includeTest: true` keeps everyone.
 import { localDateKey } from '../game/dateKeys.js';
 import { dayIndex } from './retention.js';
 
-export function funnelReport(rows, { now = Date.now() } = {}) {
+function excludeReason(r, listed) {
+  if (listed.has(r.playerId)) return 'listed';
+  if (r.robot) return 'robot';
+  if (r.auto) return 'auto';
+  if (r.tester) return 'tester';
+  if (r.ads === 'test') return 'testBuild';
+  return null;
+}
+
+export function funnelReport(rows, { now = Date.now(), includeTest = false, exclude = [] } = {}) {
   const players = new Map();   // id -> { installDay, days:Set, levels:Map<id, {starts, won, first}> , best }
-  const sorted = rows.filter(r => r && r.playerId && Number.isFinite(r.ts)).sort((a, b) => a.ts - b.ts);
+  const valid = rows.filter(r => r && r.playerId && Number.isFinite(r.ts));
+  const listed = new Set(exclude);
+  const out = new Map();   // playerId -> reason
+  if (!includeTest) for (const r of valid) { const why = !out.has(r.playerId) && excludeReason(r, listed); if (why) out.set(r.playerId, why); }
+  const excluded = { robot: 0, testBuild: 0, tester: 0, auto: 0, listed: 0 };
+  for (const why of out.values()) excluded[why]++;
+  const sorted = valid.filter(r => !out.has(r.playerId)).sort((a, b) => a.ts - b.ts);
   let ads = 0;
   for (const r of sorted) {
     let p = players.get(r.playerId);
@@ -58,5 +77,6 @@ export function funnelReport(rows, { now = Date.now() } = {}) {
     stopAt,
     playerDays,
     adsPerPlayerDay: playerDays ? ads / playerDays : 0,
+    excluded,
   };
 }

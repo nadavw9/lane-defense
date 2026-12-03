@@ -17,6 +17,7 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
+        registerPlugin(EnvPlugin.class);   // must come before super.onCreate (Capacitor local plugin)
         super.onCreate(savedInstanceState);
         hideSystemBars();
     }

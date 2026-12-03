@@ -6,7 +6,9 @@
 //   • Anonymous: player identity is a random UUID stored in localStorage.
 //     No PII is ever collected.
 
+import { Capacitor, registerPlugin } from '@capacitor/core';
 import { installDayFor, dayIndex, sessionClock } from './retention.js';
+import { deviceTags, shouldSend } from './deviceTags.js';
 
 const DB_URL = 'https://lanedefense-analytics-default-rtdb.firebaseio.com';
 
@@ -18,6 +20,60 @@ try { _storage = globalThis.localStorage ?? null; } catch { /* unavailable */ }
 function _stamp(now = new Date()) {
   const installDay = installDayFor(_storage, now);
   return { installDay, dayIndex: dayIndex(installDay, now), v: APP_VERSION };
+}
+
+// Which device and build a row came from (deviceTags.js). Google's pre-launch robots are found by
+// the Android shell (EnvPlugin.java); rows wait for that answer, at most 1.5 s, before they go.
+const PLATFORM = Capacitor.getPlatform?.() ?? 'web';
+let _testLab = false;
+const _tagsReady = PLATFORM !== 'android' ? Promise.resolve() : Promise.race([
+  registerPlugin('Env').info().then((r) => { _testLab = r?.testLab === true; }).catch(() => {}),
+  new Promise((res) => setTimeout(res, 1500)),
+]);
+function _tags() {
+  return deviceTags({ platform: PLATFORM, env: import.meta.env, nav: globalThis.navigator, storage: _storage, testLab: _testLab });
+}
+// One door for every row: off in dev runs, on this computer, and until consent has resolved.
+function _send(collection, payload) {
+  if (!_enabled || !shouldSend({ env: import.meta.env, platform: PLATFORM, location: globalThis.location })) return;
+  _tagsReady.then(() => {
+    try {
+      fetch(`${DB_URL}/${collection}.json`, {
+        method:  'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body:    JSON.stringify({ ...payload, ..._tags() }),
+      }).catch(() => {});
+    } catch (_) {
+      // fetch unavailable (SSR / test environment) — ignore.
+    }
+  });
+}
+
+// One level attempt, as the database accepts it. The rule takes levelId as a number (0-1000), so a
+// daily-challenge attempt goes as level 0 with mode 'daily'.
+export function sessionPayload(playerId, a) {
+  const daily = a.levelId === 'daily';
+  return {
+    playerId,
+    levelId:        daily ? 0 : a.levelId,
+    ...(daily ? { mode: 'daily' } : {}),
+    result:         a.result,
+    duration:       Math.round(a.duration),
+    deploys:        a.deploys,
+    correctDeploys: a.correctDeploys,
+    wrongDeploys:   a.wrongDeploys,
+    maxCombo:       a.maxCombo,
+    carsKilled:     a.carsKilled,
+    carryOvers:     a.carryOvers,
+    rescueUsed:     a.rescueUsed,
+    boostersUsed:   a.boostersUsed,
+    benchUsed:      a.benchUsed,
+    model:          RULES_MODEL,
+    ..._stamp(),
+    timestamp:      Date.now(),
+    deviceWidth:    globalThis.window?.innerWidth,
+    deviceHeight:   globalThis.window?.innerHeight,
+  };
 }
 
 // Rules generation. Stamped on every row so data from the old numbered-bomb model never mixes
@@ -69,41 +125,11 @@ export class Analytics {
     this._post('events', { event: 'session_end', model: RULES_MODEL, playerId: this._playerId, seconds, ..._stamp(), timestamp: Date.now() });
   }
 
-  // Call after every level attempt (win, lose, or breach-with-rescue).
-  // All numeric counters come from GameState; boostersUsed is tracked in GameApp.
-  recordSession({
-    levelId,
-    result,          // 'win' | 'lose' | 'rescue'
-    duration,        // seconds elapsed (integer)
-    deploys,         // total shooter deploys
-    correctDeploys,  // color-matched deploys
-    wrongDeploys,    // color-mismatched deploys
-    maxCombo,
-    carsKilled,
-    carryOvers,
-    rescueUsed,      // boolean
-    boostersUsed,    // string[] — names of activated boosters
-    benchUsed,       // number of times a shooter was deployed from bench
-  }) {
-    this._post('sessions', {
-      playerId:      this._playerId,
-      levelId,
-      result,
-      duration:      Math.round(duration),
-      deploys,
-      correctDeploys,
-      wrongDeploys,
-      maxCombo,
-      carsKilled,
-      carryOvers,
-      rescueUsed,
-      boostersUsed,
-      benchUsed,
-      model:         RULES_MODEL,
-      timestamp:     Date.now(),
-      deviceWidth:   window.innerWidth,
-      deviceHeight:  window.innerHeight,
-    });
+  // Call after every level attempt (win, lose, or breach-with-rescue): levelId (number or 'daily'),
+  // result 'win' | 'lose' | 'rescue', duration (s), deploys, correctDeploys, wrongDeploys, maxCombo,
+  // carsKilled, carryOvers, rescueUsed, boostersUsed (string[]), benchUsed.
+  recordSession(attempt) {
+    this._post('sessions', sessionPayload(this._playerId, attempt));
   }
 
   // ── Private ──────────────────────────────────────────────────────────────────
@@ -121,34 +147,16 @@ export class Analytics {
     return id;
   }
 
-  // POST to a Firebase REST collection. Errors are swallowed at both the
-  // Promise level (network failure) and the synchronous level (fetch missing).
-  _post(collection, payload) {
-    if (import.meta.env.DEV || !_enabled) return;   // dev/test runs and no-consent players send nothing
-    try {
-      fetch(`${DB_URL}/${collection}.json`, {
-        method:  'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body:    JSON.stringify(payload),
-      }).catch(() => {});
-    } catch (_) {
-      // fetch unavailable (SSR / test environment) — ignore.
-    }
-  }
+  // POST to a Firebase REST collection (best effort, errors swallowed).
+  _post(collection, payload) { _send(collection, payload); }
 }
 
 // Fire-and-forget discrete event logger. Wraps every failure so analytics
 // never affect gameplay.
 let _cachedId = null;   // anonymous install id, so per-player funnels (first-attempt win rate) can be built
 export function logEvent(eventName, data) {
-  if (import.meta.env.DEV || !_enabled) return;
-  try {
-    fetch(`${DB_URL}/events.json`, {
-      method:  'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body:    JSON.stringify({ event: eventName, model: RULES_MODEL, playerId: _cachedId ??= getInstallId(), ..._stamp(), ...data, ts: Date.now() }),
-    }).catch(() => {});
-  } catch (_) {}
+  if (!_enabled) return;
+  _send('events', { event: eventName, model: RULES_MODEL, playerId: _cachedId ??= getInstallId(), ..._stamp(), ...data, ts: Date.now() });
 }
 
 // Sessions for retention: one session_start per app open or return after 30 minutes away, one

@@ -17,6 +17,7 @@ import { App as CapApp } from '@capacitor/app';
 import { versionLabel } from '../game/appVersion.js';
 import { adManager } from '../ads/AdManager.js';
 import { getInstallId } from '../analytics/Analytics.js';
+import { isTester, toggleTester } from '../analytics/deviceTags.js';
 
 const PRIVACY_URL = 'https://nadavw9.github.io/lane-defense/privacy.html';
 
@@ -194,13 +195,26 @@ export class SettingsScreen {
       CapApp.getInfo().then((info) => { if (!v.destroyed) v.text = aboutLine(versionLabel(import.meta.env, info)); }).catch(() => {});
     }
     // Install ID: quoted in a data-deletion email (see the privacy policy). Tap copies it.
+    // Seven quick taps switch tester mode: this phone's analytics rows are then labelled tester and
+    // left out of the player numbers (analytics/deviceTags.js). The label shows while it is on.
     const id = getInstallId();
-    const idText = bodyText(`Data ID (tap to copy)\n${id}`, 11, 0xA9A3D6, { outline: false, weight: '700', align: 'center' });
+    let store = null; try { store = globalThis.localStorage; } catch { /* unavailable: tester mode stays off */ }
+    const idLabel = () => `${isTester(store) ? 'TESTER DEVICE · ' : ''}Data ID (tap to copy)\n${id}`;
+    const idText = bodyText(idLabel(), 11, 0xA9A3D6, { outline: false, weight: '700', align: 'center' });
     idText.anchor.set(0.5); idText.x = this._appW / 2; idText.y = ry + 112;
     idText.eventMode = 'static'; idText.cursor = 'pointer';
+    let taps = 0, lastTap = 0;
     idText.on('pointertap', () => {
       this._audio?.play('button_tap');
       try { navigator.clipboard?.writeText(id); } catch { /* clipboard unavailable: ID stays readable */ }
+      const now = Date.now();
+      taps = now - lastTap < 1500 ? taps + 1 : 1;
+      lastTap = now;
+      if (taps >= 7) {
+        taps = 0;
+        toggleTester(store);
+        idText.text = idLabel();
+      }
     });
     this._container.addChild(idText);
     return y + h;

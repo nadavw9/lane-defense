@@ -1,7 +1,9 @@
 // Funnel report from an exported event log (no network, no credentials).
 //   Firebase console -> Realtime Database -> the "events" node -> ... -> Export JSON, then:
-//   node tools/funnel.mjs <events.json> [--json] [--include-test] [--exclude <ids.json>]
+//   node tools/funnel.mjs <events.json> [--json] [--include-test] [--include-untagged] [--exclude <ids.json>]
 // Robots, tester builds, tester-mode phones and automated browsers are left out unless --include-test.
+// Only players seen on a tagged build (1.1.35+) count, unless --include-untagged: older rows cannot
+// tell robots and store reviewers from players.
 // --exclude takes a JSON array of install ids to leave out too (keep that file outside the repo).
 // Accepts { pushId: row }, { events: { pushId: row } } or an array of rows. Math Wolf rows work too
 // when mapped to { event, playerId, ts, installDay?, levelId?, kind? }.
@@ -16,7 +18,7 @@ if (!file) { console.error('usage: node tools/funnel.mjs <events.json> [--json]'
 const raw = JSON.parse(readFileSync(file, 'utf8'));
 const src = Array.isArray(raw) ? raw : Object.values(raw.events ?? raw);
 const rows = src.map(r => ({ ...r, ts: r.ts ?? r.timestamp }));
-const r = funnelReport(rows, { includeTest: args.includes('--include-test'), exclude });
+const r = funnelReport(rows, { includeTest: args.includes('--include-test'), taggedOnly: !args.includes('--include-untagged'), exclude });
 if (process.argv.includes('--json')) { console.log(JSON.stringify(r, null, 2)); process.exit(0); }
 
 // Rough public benchmarks for casual puzzle games: below them, paid installs lose money.

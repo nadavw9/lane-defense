@@ -88,12 +88,32 @@ describe('funnel leaves tagged devices out', () => {
   it('counts only real players by default and reports what it left out', () => {
     const rep = funnelReport(rows, { now: day(20) });
     expect(rep.installs).toBe(2);
-    expect(rep.excluded).toEqual({ robot: 1, testBuild: 1, tester: 1, auto: 1, listed: 0 });
+    expect(rep.excluded).toEqual({ robot: 1, testBuild: 1, tester: 1, auto: 1, listed: 0, untagged: 0 });
   });
   it('can leave out install ids listed as internal', () => {
     expect(funnelReport(rows, { now: day(20), exclude: ['old'] }).excluded.listed).toBe(1);
   });
   it('includeTest keeps everything', () => {
     expect(funnelReport(rows, { now: day(20), includeTest: true }).installs).toBe(6);
+  });
+  // Rows from builds before 1.1.35 carry no tags, so robots and reviewers among them cannot be told
+  // apart. taggedOnly counts only players with at least one tagged row (an updated player stays in).
+  it('taggedOnly leaves out players who only have untagged rows', () => {
+    const updated = [r('upd', 'session_start', 1), r('upd', 'session_start', 2, { plat: 'ios', ads: 'live' })];
+    const rep = funnelReport([...rows, ...updated], { now: day(20), taggedOnly: true });
+    expect(rep.installs).toBe(2);   // real + upd
+    expect(rep.excluded.untagged).toBe(1);   // old
+  });
+});
+
+describe('funnel uses the day the phone reports', () => {
+  // A phone in UTC-5 plays at 23:00 on its install day; on this computer (UTC+2) that is the next
+  // morning. The row's own dayIndex (counted on the phone) is the truth, not this computer's clock.
+  it('a single evening session is day 0, not a day-1 return', () => {
+    const ts = new Date(2026, 11, 4, 5, 14).getTime();   // next morning here
+    const rows = [{ playerId: 'p', event: 'session_start', ts, installDay: '2026-12-03', dayIndex: 0, plat: 'android', ads: 'live' }];
+    const rep = funnelReport(rows, { now: new Date(2026, 11, 20).getTime() });
+    expect(rep.retention.d1).toBe(0);
+    expect(rep.playerDays).toBe(1);
   });
 });

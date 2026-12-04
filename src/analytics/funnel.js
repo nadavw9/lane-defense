@@ -6,7 +6,9 @@
 //   stopAt         players by the highest level they have won (0 = none): where the game loses people
 //   adsPerPlayerDay  ad_shown events per active player-day (a revenue-per-player input)
 //   excluded       players left out, by reason: robot (Google pre-launch), testBuild (test-ads build),
-//                  tester (tester mode), auto (automated browser), listed (ids in `exclude`)
+//                  tester (tester mode), auto (automated browser), listed (ids in `exclude`),
+//                  untagged (with `taggedOnly`: no row from a tagged build, 1.1.35+, so robots
+//                  and store reviewers among them cannot be told apart)
 // Tags come from deviceTags.js; a player is left out if any of their rows carries one.
 // `includeTest: true` keeps everyone.
 import { localDateKey } from '../game/dateKeys.js';
@@ -21,20 +23,25 @@ function excludeReason(r, listed) {
   return null;
 }
 
-export function funnelReport(rows, { now = Date.now(), includeTest = false, exclude = [] } = {}) {
+export function funnelReport(rows, { now = Date.now(), includeTest = false, exclude = [], taggedOnly = false } = {}) {
   const players = new Map();   // id -> { installDay, days:Set, levels:Map<id, {starts, won, first}> , best }
   const valid = rows.filter(r => r && r.playerId && Number.isFinite(r.ts));
   const listed = new Set(exclude);
   const out = new Map();   // playerId -> reason
   if (!includeTest) for (const r of valid) { const why = !out.has(r.playerId) && excludeReason(r, listed); if (why) out.set(r.playerId, why); }
-  const excluded = { robot: 0, testBuild: 0, tester: 0, auto: 0, listed: 0 };
+  if (!includeTest && taggedOnly) {
+    const tagged = new Set(valid.filter(r => r.plat).map(r => r.playerId));
+    for (const r of valid) if (!out.has(r.playerId) && !tagged.has(r.playerId)) out.set(r.playerId, 'untagged');
+  }
+  const excluded = { robot: 0, testBuild: 0, tester: 0, auto: 0, listed: 0, untagged: 0 };
   for (const why of out.values()) excluded[why]++;
   const sorted = valid.filter(r => !out.has(r.playerId)).sort((a, b) => a.ts - b.ts);
   let ads = 0;
   for (const r of sorted) {
     let p = players.get(r.playerId);
     if (!p) players.set(r.playerId, p = { installDay: r.installDay ?? localDateKey(new Date(r.ts)), days: new Set(), levels: new Map(), best: 0 });
-    p.days.add(dayIndex(p.installDay, new Date(r.ts)));
+    // The phone counts its own day (its time zone); this computer's clock can be a day off.
+    p.days.add(Number.isInteger(r.dayIndex) ? r.dayIndex : dayIndex(p.installDay, new Date(r.ts)));
     if (r.event === 'ad_shown') ads++;
     const id = Number(r.levelId);
     if (!Number.isInteger(id)) continue;

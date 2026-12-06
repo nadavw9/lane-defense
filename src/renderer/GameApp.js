@@ -2313,6 +2313,7 @@ async function main() {
       text:      'BOMB! Tap it, then tap a car to blow up its lane.',
       bounds:    () => { const b = boosterBar?._bombBtn?.getBounds(); return b ? { x: b.x, y: b.y, w: b.width, h: b.height } : { x: 235, y: 764, w: 72, h: 77 }; },
       pauseGame: true,
+      skippable: true,   // a tap anywhere else lets it go; the BOMB stays in the bar (owner, 6 Dec)
     });
   };
   gameLoop._onBombExplode = (bombPos, carsHit, laneIdx = null) => {

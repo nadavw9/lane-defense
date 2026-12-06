@@ -57,14 +57,17 @@ export class TutorialOrchestrator {
   //   handStart  — { x, y } start of hand sweep, or null
   //   handEnd    — { x, y } end of hand sweep, or null
   //   pauseGame  — boolean (default true)
+  //   skippable  — boolean (default false). A tap anywhere outside the target lets the lesson go:
+  //                the game resumes and the lesson is marked seen (owner, 6 Dec 2026: the L1 BOMB
+  //                spotlight held the board until the BOMB was used, nothing else answered a tap).
   start(opts) {
-    const { id, text, handStart = null, handEnd = null, pauseGame = true } = opts;
+    const { id, text, handStart = null, handEnd = null, pauseGame = true, skippable = false } = opts;
     const bounds = typeof opts.bounds === 'function' ? opts.bounds() : (opts.bounds ?? null);
     if (this._done.has(id)) return;
     if (this._active?.id === id) return;
     this._clearGraphics();
 
-    this._active = { id, text, bounds, handStart, handEnd, pauseGame };
+    this._active = { id, text, bounds, handStart, handEnd, pauseGame, skippable };
     this._handT  = 0;
     this._flashT = -1;
     this._buildGraphics();
@@ -97,6 +100,19 @@ export class TutorialOrchestrator {
   }
 
   isAnyActive() { return this._active !== null; }
+
+  // A tap at a stage point. On a skippable lesson, a tap outside its target lets it go (seen, game
+  // resumed) and returns true; a tap on the target is left to the target's own button.
+  tapAt(p) {
+    const a = this._active;
+    if (!a || !a.skippable || this._flashT >= 0) return false;
+    const b = a.bounds, pad = 6;
+    if (b && p.x >= b.x - pad && p.x <= b.x + b.w + pad && p.y >= b.y - pad && p.y <= b.y + b.h + pad) return false;
+    this.dismiss();
+    this._done.add(a.id);
+    this._saveDone();
+    return true;
+  }
 
   // Call every frame with dt in seconds.
   update(dt) {
@@ -158,6 +174,13 @@ export class TutorialOrchestrator {
         .roundRect(x, y, w, h, r).cut();
       this._layer.addChild(dim);
       this._container.addChild(this._layer);
+      // Skippable: the dim takes taps (its cut-out window does not, so the target's own button
+      // still gets a tap on it) and a tap on the dim lets the lesson go.
+      if (this._active.skippable) {
+        dim.eventMode = 'static';
+        this._layer.eventMode = 'static';
+        this._layer.on('pointertap', (e) => this.tapAt(this._container.toLocal(e.global)));
+      }
       this._overlay = this._layer;
 
       // Gold ring: a dark keyline outside, a bright gold line, a faint glow.

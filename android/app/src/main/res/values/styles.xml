@@ -13,6 +13,9 @@
         <item name="windowActionBar">false</item>
         <item name="windowNoTitle">true</item>
         <item name="android:background">@null</item>
+        <!-- With the bars hidden, Android keeps the strip beside a camera cut-out clear and shows the
+             window background there: plum like the page letterbox (index.html), not the theme's white. -->
+        <item name="android:windowBackground">@color/letterbox</item>
     </style>
 
 

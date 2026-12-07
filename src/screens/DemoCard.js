@@ -36,12 +36,13 @@
 //   const card = new DemoCard(stage, APP_W, APP_H, key, onDismiss);   // key in DEMO_SCENES
 //   ticker: if (!card.update(dt)) -> finished and destroyed.
 
-import { Container, Graphics, Sprite, Assets, Text } from 'pixi.js';
+import { Container, Graphics, Sprite, Assets, Text, Texture } from 'pixi.js';
 import { panel, ribbon, titleText, bodyText, backdrop, button, card as uiCard, tag, GOLD_DEEP } from '../renderer/PremiumUI.js';
 import { SUN, INK } from '../renderer/ToyStyle.js';
 import { uiIcon } from '../renderer/UIIcon.js';
 import { LADDER } from '../director/CarTypes.js';
 import { DEMO_SCENES } from './demoScenes.js';
+import { twinBombCanvas } from '../renderer/twinBomb.js';
 
 const BASE_URL = import.meta.env.BASE_URL ?? '';
 const CW = 340, CH = 478;
@@ -207,13 +208,11 @@ export class DemoCard {
       h.addChild(ring);
       const art = new Container();
       h.addChild(art);
-      // 'Red*2' = a DOUBLE bomb: two balls taped together by the yellow clamp (twinBomb.js look).
+      // 'Red*2' = a BIG bomb: one powerball on its colour aura (twinBomb.js look C).
       const [color, mult] = col.split('*');
       const file = `sprites/designed/powerball-${color.toLowerCase()}.png`;
       if (mult === '2') {
-        for (const dx of [-8, 8]) { const b = new Container(); b.x = dx; art.addChild(b); this._load(file, b, 22); }
-        const clamp = new Graphics().roundRect(-3, -5, 6, 10, 2).fill(0xFFC93C).stroke({ color: INK, width: 1.5 });
-        art.addChild(clamp);
+        this._loadBig(file, art, 44, color);
       } else {
         this._load(file, art, 26);
       }
@@ -284,6 +283,21 @@ export class DemoCard {
   _carAt(lane, row) { return this._cars.find(c => c.alive && c.lane === lane && Math.abs(c.row - row) < 0.01) ?? this._front(lane); }
   _rowY(row) { const r = Math.max(0, Math.min(2.6, row)); const i = Math.floor(r); const f = r - i; return i >= 2 ? ROW_Y[2] + (ROW_Y[2] - ROW_Y[1]) * f : ROW_Y[i] + (ROW_Y[i + 1] - ROW_Y[i]) * f; }
 
+  // A BIG bomb (twinBomb.js look C): the colour's powerball on its aura, one picture.
+  _loadBig(path, holder, fit, colorName) {
+    const put = (tex) => {
+      if (this._dismissed || holder.destroyed) return;
+      const canvas = twinBombCanvas(tex?.source?.resource ?? null, 256, colorName);
+      if (!canvas) return;
+      const s = new Sprite(Texture.from(canvas));
+      s.anchor.set(0.5);
+      s.scale.set(fit / 256);
+      holder.addChild(s);
+    };
+    const tex = Assets.get(`${BASE_URL}${path}`);
+    if (tex) put(tex); else Assets.load(`${BASE_URL}${path}`).then(put).catch(() => {});
+  }
+
   _load(path, holder, fit) {
     const put = (tex) => {
       if (this._dismissed || holder.destroyed) return;
@@ -339,6 +353,23 @@ export class DemoCard {
             S._flash(to.x, to.y, COLOR_HEX[bomb.color] ?? 0xFFFFFF, 20);
             bomb.c.x = bomb.home.x; bomb.c.y = bomb.home.y; bomb.c.scale.set(1);
           }
+        });
+        break;
+      }
+      case 'merge': {
+        // BIG BOMB (mergeBomb.js), as in the game: the hand drags bomb A onto bomb B; A flies in and is
+        // used up; B becomes one big bomb (the same picture as the game).
+        const src = S._bombs[a[0]], tgt = S._bombs[a[1]];
+        if (!src || !tgt) return;
+        const to = { x: tgt.home.x, y: tgt.home.y };
+        S._moveHand({ x: src.home.x, y: src.home.y + 10 }, { x: to.x, y: to.y + 10 }, 0.6, () => { S._hand.visible = false; });
+        S._tween(0.6, (k) => { const e = k * k; src.c.x = src.home.x + (to.x - src.home.x) * e; src.c.y = src.home.y + (to.y - src.home.y) * e; src.c.scale.set(1 + 0.2 * Math.sin(Math.PI * k)); }, () => {
+          src.c.visible = false;
+          S._flash(to.x, to.y, COLOR_HEX[tgt.color] ?? 0xFFFFFF, 26);
+          S._float('BIG BOMB!', to.x, to.y - 24, 0xFFD42A);
+          tgt.art.removeChildren();
+          tgt.big = true;
+          S._loadBig(`sprites/designed/powerball-${tgt.color.toLowerCase()}.png`, tgt.art, 34, tgt.color);
         });
         break;
       }

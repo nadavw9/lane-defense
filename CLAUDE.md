@@ -11,23 +11,29 @@ An approved 3-workstream master plan is in progress (WS1 testing DONE → WS2 UI
 Route mechanical spec-execution to cheaper models; reserve Fable/Opus for design judgment
 (playbook §2).
 
-### CAR SWAP + DOUBLE BOMBS (2026-11-29, branch `feat/car-swap`) — replaces BRIDGES, read first
+### CAR SWAP + BIG BOMB BY MERGING (2026-11-29 swap; 2026-12-07 merge, branch `feat/merge-bomb`) — read first
+
+**2026-12-07: doubles are no longer random.** A big bomb (the old double, `Shooter.isDouble`) is made
+only by dragging one plain bomb onto another of the same colour (`src/game/mergeBomb.js`, from L6;
+spec `docs/superpowers/specs/2026-12-07-merge-bomb-design.md`). The random double roll, `DOUBLE_P`,
+`doubleChanceFor`, `setDoubleChance` and the tuner's `dp` lever are removed. **The car swap moved to L17**
+(`SWAP_FROM = 17`): lining cars up pays only with a big bomb, so the merge is taught first.
 
 Owner idea (28 Nov): two cars in the same row switch places, replacing bridges; strong multi-hit
 bombs should come easier. Owner rules: a swap costs NO turn ("a car keeps its distance to the finish
 in any lane"); ONE swap per turn; a double bomb is TWO BALLS (29 Nov, after the sim showed overflow
 damage made the swap useless: only motorbikes carried a hit over). Spec:
 `docs/superpowers/specs/2026-11-29-car-swap-design.md`.
-- **Rule** `src/game/swap.js` (pure, GameLoop + sim): `SWAP_FROM = 6`, `canSwap` (different active
+- **Rule** `src/game/swap.js` (pure, GameLoop + sim): `SWAP_FROM = 17`, `canSwap` (different active
   lanes, any two, same row, row >= 1, different colours), `swapCars` (the two car objects trade
-  places in the lane arrays), `swapOptions`, `DOUBLE_P = 0.4` + `doubleChanceFor(cfg)`,
+  places in the lane arrays), `swapOptions`,
   `bestSwapForShot` / `swapFor` (the sim's diligent swapper). `GameLoop.swapCars` refuses mid-shot or
   when `gs.swapsLeft` is 0; refilled where `turnCount` grows and on CONTINUE; a PAUSED loop takes it
   (the L6 guide pauses the game). `gs.swapEnabled / swapsLeft / swapsMade / swapMultiKills / swappedLanes`.
-- **Double bomb** (`Shooter.isDouble`, damage 2; `ShooterDirector.setDoubleChance`, no rng draw at 0):
+- **Big bomb** (`Shooter.isDouble`, damage 2; made ONLY by a merge, `mergeInto`; never generated):
   `CombatResolver._resolveDouble` — ball 1 is a normal bomb on the front car, ball 2 hits the car
   right BEHIND it only if it is the bomb's colour (else lost); a supercharge doubles each ball.
-  Picture: `src/renderer/twinBomb.js` (two powerballs + yellow clamp on a canvas): Shooter3D queue,
+  Picture: `src/renderer/twinBomb.js` (look C: one powerball on a colour aura + three sparkles): Shooter3D queue,
   bench, drag ghost, DemoCard (`'Red*2'` in a scene's bombs). No number on it.
 - **On screen** (owner, 29 Nov, after a 13-game survey: no game draws a line for a swap, the picked
   object itself moves): drag car onto car (`DragDrop` state `'swapping'`, `getSwappable/canSwapNow/
@@ -37,8 +43,9 @@ damage made the swap useless: only motorbikes carried a hit over). Spec:
   both (arc scaled by distance) with a puff each. NO line, rings or arrows on the board; a refused
   touch (swap spent) is `Car3D.wiggle` + a sound. The arrows glyph (`src/renderer/swapArrows.js`) is
   only in the static HowToPlay picture. QA: `_swap-cancel-probe.mjs` (let go elsewhere = home, unspent).
-- **Teaching**: L6 start card `car_swap` (DemoCard: switch the back cars, one red double takes both),
-  `car_swap_guide` REACTIVE [6,6] (hand on the first USEFUL real swap, completed by the real drag),
+- **Teaching**: L6 start card `big_bomb` (merge, then a big bomb takes two cars), `big_bomb_guide` REACTIVE
+  [6,6] (hand on the real column tops, completed by the real merge). L17 start card `car_swap`,
+  `car_swap_guide` REACTIVE [17,17] (hand on the first USEFUL real swap, completed by the real drag),
   speeder demo rewritten, HowToPlay SWITCH CARS slide (`ART.swap`). UI word is SWITCH (COLOR SWAP is
   the recolour booster). L6 is named "Switch".
 - **Rainbow bomb from L22** (was L33): `RAINBOW_FROM`, intro card, world-2 teaser.

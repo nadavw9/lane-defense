@@ -52,7 +52,6 @@ export function lv(id, name, letters, o = {}) {
     duration: o.duration ?? 110, spawnBudget: o.budget ?? 24 + ramp, laneTargetCarCount: o.dense ? 3 : 2, gridRows: BOARD_ROWS,
     ...(o.traits ? { traits: tuneTraits(o.traits, o.goals ?? total(o.total ?? 26), t?.ts ?? 1, t?.gb ?? 1), baseTraits: o.traits } : {}),
     ...(o.hint ? { hintText: o.hint } : {}),
-    ...(t?.dp != null ? { doubleBombP: t.dp } : {}),   // more double bombs (tune-levels, the last lever)
     ...(o.milestone ? { milestone: true } : {}),
     ...(o.initialCars ? { initialCars: o.initialCars } : {}),
     goals,

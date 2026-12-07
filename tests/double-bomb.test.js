@@ -1,7 +1,6 @@
-// DOUBLE BOMB (2026-11-29, with the car swap): two hits; what is left after the front car dies
-// carries into the next car of the same lane when it is the same colour (CombatResolver). From the
-// swap level a new bomb is double with a per-level chance; at 0 no roll is made, so levels without
-// doubles keep their exact random sequence.
+// BIG BOMB (isDouble): two hits; what is left after the front car dies carries into the next car of
+// the same lane when it is the same colour (CombatResolver). Since 2026-12-07 a big bomb is made only
+// by MERGING two plain bombs (mergeBomb.js); nothing is ever generated double.
 import { describe, it, expect } from 'vitest';
 import { ShooterDirector } from '../src/director/ShooterDirector.js';
 import { FairnessArbiter } from '../src/director/FairnessArbiter.js';
@@ -13,9 +12,8 @@ import { Car }             from '../src/models/Car.js';
 
 const state = { colorPalette: ['Red', 'Blue', 'Green'], lanes: [], columns: [] };
 const col = { id: 0 };
-const make = (p, seed = 7, n = 40) => {
+const make = (seed = 7, n = 400) => {
   const d = new ShooterDirector({}, new SeededRandom(seed), new FairnessArbiter());
-  if (p != null) d.setDoubleChance(p);
   return Array.from({ length: n }, () => d.generateShooter(col, state, {}));
 };
 function lane(...cars) {
@@ -31,17 +29,11 @@ describe('double bomb — supply', () => {
     expect(new Shooter({ color: 'Rainbow', damage: 0, column: 0, isColorBomb: true }).isDouble).toBe(false);
   });
 
-  it('chance 0 (the default) makes no roll: the colour sequence is unchanged', () => {
-    const before = make(null).map(s => s.color), off = make(0).map(s => s.color);
-    expect(off).toEqual(before);
-    expect(make(0).every(s => !s.isDouble)).toBe(true);
-  });
-
-  it('chance 1 makes every bomb double; chance 0.2 makes about a fifth', () => {
-    expect(make(1).every(s => s.isDouble && s.damage === 2)).toBe(true);
-    const share = make(0.2, 11, 1000).filter(s => s.isDouble).length / 1000;
-    expect(share).toBeGreaterThan(0.15);
-    expect(share).toBeLessThan(0.25);
+  it('no bomb is ever generated double (big bombs come only from a merge)', () => {
+    for (const seed of [3, 7, 11]) {
+      const shooters = make(seed);
+      expect(shooters.some(s => s.isDouble || s.damage !== 1)).toBe(false);
+    }
   });
 });
 

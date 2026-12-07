@@ -62,15 +62,6 @@ export function swapCars(lanes, laneA, carA, laneB, carB) {
   return true;
 }
 
-// DOUBLE BOMBS come with the swap (a swap lines two same-colour cars up, a double takes both): from
-// SWAP_FROM a new bomb is double with this chance (ShooterDirector.setDoubleChance), per level
-// `cfg.doubleBombP` (the tuner may write it), 0 before the swap level.
-export const DOUBLE_P = 0.4;   // 0.15 gave ~2.5 doubles a level (levels are ~18 shots): too few for a swap to matter (probe 29 Nov)
-export function doubleChanceFor(cfg) {
-  if (!swapEnabledFor(cfg)) return 0;
-  return Number.isFinite(cfg?.doubleBombP) ? Math.max(0, Math.min(1, cfg.doubleBombP)) : DOUBLE_P;
-}
-
 /**
  * The one swap that makes THIS shot do more: the bomb `color` is about to hit lane `laneIdx`. A
  * DOUBLE bomb's second ball hits the car right behind the front car, only if it is the bomb's colour

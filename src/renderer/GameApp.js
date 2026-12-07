@@ -43,7 +43,7 @@ import { GameState }       from '../game/GameState.js';
 import { GameLoop }        from '../game/GameLoop.js';
 import { CombatResolver }  from '../game/CombatResolver.js';
 import { LevelManager, LEVEL_COUNT, openingRowsForLevel, clampInitialCarsToDepth, streakEnabledFor, BENCH_FROM_LEVEL } from '../game/LevelManager.js';
-import { swapEnabledFor, swapOptions, doubleChanceFor } from '../game/swap.js';
+import { swapEnabledFor, swapOptions } from '../game/swap.js';
 import { BoosterState }    from '../game/BoosterState.js';
 import { ProgressManager } from '../game/ProgressManager.js';
 import { applyDda }         from '../game/dda.js';
@@ -865,7 +865,6 @@ async function main() {
     streakMeter.setEnabled(gs.streakEnabled);
     streakMeter.reset();
     shooterDir.setColorBias(cfg.shooterColorWeights ?? null);   // §3c L10 v2 supply bias
-    shooterDir.setDoubleChance(doubleChanceFor(cfg));            // double bombs from the swap level (swap.js)
   }
 
   // ── Core level-start routine ──────────────────────────────────────────────

@@ -74,14 +74,6 @@ describe('swap — the trade', () => {
 });
 
 describe('swap — double bomb chance and the shot helper', () => {
-  it('doubles from the swap level, per-level override, none before', async () => {
-    const { doubleChanceFor, DOUBLE_P } = await import('../src/game/swap.js');
-    expect(doubleChanceFor({ id: 5 })).toBe(0);
-    expect(doubleChanceFor({ id: 6 })).toBe(DOUBLE_P);
-    expect(doubleChanceFor({ id: 40, doubleBombP: 0.3 })).toBe(0.3);
-    expect(doubleChanceFor({ id: 40, swap: false, doubleBombP: 0.3 })).toBe(0);
-  });
-
   it('bestSwapForShot brings a same-colour car in behind the front car for a double', async () => {
     const { bestSwapForShot } = await import('../src/game/swap.js');
     const lanes = [lane(0, ['Red', 1, 3], ['Blue', 1, 2]), lane(1, ['Green', 1, 3], ['Red', 1, 2])];

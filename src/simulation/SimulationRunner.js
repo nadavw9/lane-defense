@@ -33,7 +33,7 @@ import {
   KILLS_PER_BOMB } from '../director/DirectorConfig.js';
 import { CAR_TYPES, carHpFor } from '../director/CarTypes.js';
 import { openingRowsForLevel, clampInitialCarsToDepth, streakEnabledFor, BENCH_FROM_LEVEL } from '../game/LevelManager.js';
-import { swapEnabledFor, doubleChanceFor, bestSwapForShot, swapFor, swapOptions, swapCars as swapCarsRule } from '../game/swap.js';
+import { swapEnabledFor, bestSwapForShot, swapFor, swapOptions, swapCars as swapCarsRule } from '../game/swap.js';
 import { canTarget, advanceLaneCars, flipChameleons, healMenders, causesSurge, surgeOtherLanes, nextStreak, laneHeld, pushTrafficBack, rescueRowsBack, resolveBreach, wavesFor,
          revealStagedCars, stepSize, freeSpawnRow, placeArrival } from '../director/TrafficRules.js';
 import { shotPoints, nextChain, POINTS } from '../game/score.js';
@@ -181,7 +181,6 @@ export class SimulationRunner {
       // Each one is the live CONTINUE: breaching cars leave, traffic is pushed back.
       continues:          levelConfig.continues          ?? 0,
       swap:               levelConfig.swap,                          // undefined = by level id (swapEnabledFor); false = the non-swapper probe
-      doubleBombP:        levelConfig.doubleBombP,                   // undefined = DOUBLE_P from the swap level (doubleChanceFor)
       swapPolicy:         levelConfig.swapPolicy ?? 'shot',                // probes only: 'never' = double bombs but no swaps
       convoy:             levelConfig.convoy             ?? null,   // motorbike-only lanes
       firstColors:        levelConfig.firstColors        ?? null,   // L1 scripted opening colours (CarDirector.setColorScript)
@@ -237,7 +236,6 @@ export class SimulationRunner {
     // CAR SWAP (swap.js), gated like the Hot Streak. The bot is the diligent swapper: before each
     // shot (each shot is one game turn) it makes the one swap that lets THIS shot take more cars
     // (bestSwapForShot), so the bands measure a player who uses the mechanic. `swap: false` = never.
-    const swapCfg = { id: this._cfg.levelId ?? 'daily', swap: this._cfg.swap, doubleBombP: this._cfg.doubleBombP };
     const swapOn  = typeof this._cfg.swap === 'boolean' ? this._cfg.swap
       : (this._cfg.levelId != null ? swapEnabledFor({ id: this._cfg.levelId }) : false);
     // A car record carries the V2 trait state alongside row/hp/type/color.
@@ -245,7 +243,6 @@ export class SimulationRunner {
       trait: car.trait, armor: car.armor, altColor: car.altColor, recentHit: false });
     const shooterDir = new ShooterDirector({}, rng, arbiter);
     shooterDir.setColorBias(this._cfg.shooterColorWeights);   // §3c L10 v2 (same impl as live game)
-    shooterDir.setDoubleChance(swapOn ? doubleChanceFor(swapCfg) : 0);   // double bombs (same call as GameApp)
     const phaseMan   = new IntensityPhase(duration);
 
     // Respect the level's real lane/column counts so low-lane tutorial levels
@@ -813,7 +810,7 @@ export class SimulationRunner {
       levelId: cfg.id, laneCount: cfg.laneCount, colCount: cfg.colCount,
       laneTargetCarCount: cfg.laneTargetCarCount, spawnBudget: cfg.spawnBudget,
       gridRows: cfg.gridRows, stepsPerRow: cfg.stepsPerRow, goals: cfg.goals ?? [],
-      milestone: cfg.milestone, waves: cfg.waves, swap: cfg.swap, doubleBombP: cfg.doubleBombP,
+      milestone: cfg.milestone, waves: cfg.waves, swap: cfg.swap,
       initialCars: cfg.initialCars ?? null, spawnScript: cfg.spawnScript ?? null,
       shooterColorWeights: cfg.shooterColorWeights ?? null,
       traits: cfg.traits ?? null,

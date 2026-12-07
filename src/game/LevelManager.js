@@ -44,7 +44,7 @@ const PROGRESSION = [
   //   L1 bomb + BOMB booster · L2 colors · L3 third lane · L4 car · L5 third color · L7 van
   //   L8 FREEZE · L9 speeders · L11 supercharge · L12 color goal · L13 bench · L14 armor
   //   L16 fourth color · L21 COLOR SWAP · L22 rainbow bomb · L23 gift cars · L26 traffic light
-//   (L6 car swap + double bombs, swap.js)
+//   (L6 BIG BOMB by merging, mergeBomb.js; L17 car swap, swap.js)
   // (2026-10-22, second pass: the owner still found L1-L6 "no thinking, 2 options, you always pass").
   // Chameleons, convoys, purple and orange come after L40. Practice levels only mix what the
   // player has already met. heft / goal scale are sim-tuned in lateTuning.js.
@@ -86,11 +86,18 @@ const PROGRESSION = [
     duration: 100, spawnBudget: 11, laneTargetCarCount: 2, gridRows: BOARD_ROWS,
     hintText: 'NEW! Green bombs join the fight: three colors to match', goals: total(20) },
 
-  // L6 "Switch": NEW: drag a car onto a car in the same row and they switch lanes (swap.js,
-  // SWAP_FROM; free, one per turn). Double bombs arrive with it: line up two cars of one colour and
-  // one double bomb takes both. The first level where a plan beats a reflex.
-  { id: 6, name: 'Switch', laneCount: 3, colCount: 3, colors: ['Red', 'Blue', 'Green'], worldConfig: W(1),
-    duration: 100, spawnBudget: 11, laneTargetCarCount: 2, gridRows: BOARD_ROWS, goals: total(10) },
+  // L6 "Big bomb": NEW: drag a bomb onto a bomb of its colour and they become ONE big bomb (mergeBomb.js,
+  // MERGE_FROM). The opening is scripted so the first merge is on offer at once: the column tops are
+  // red, blue, red (firstBombs: the reds sit on columns 1 and 3, because the fairness rule FR-5 recolours a
+  // second column top that matches the only other filled one), and lane 1 holds two reds lined up (initialCars).
+  { id: 6, name: 'Big bomb', laneCount: 3, colCount: 3, colors: ['Red', 'Blue', 'Green'], worldConfig: W(1),
+    duration: 100, spawnBudget: 11, laneTargetCarCount: 2, gridRows: BOARD_ROWS, goals: total(10),
+    firstBombs: ['Red', 'Blue', 'Green', 'Blue', 'Green', 'Blue', 'Red', 'Green', 'Blue'],
+    initialCars: [
+      { lane: 0, row: 0, color: 'Blue' }, { lane: 0, row: 1, color: 'Green' }, { lane: 0, row: 2, color: 'Blue' },
+      { lane: 1, row: 0, color: 'Green' }, { lane: 1, row: 1, color: 'Red' }, { lane: 1, row: 2, color: 'Red' },
+      { lane: 2, row: 0, color: 'Blue' }, { lane: 2, row: 1, color: 'Red' }, { lane: 2, row: 2, color: 'Green' },
+    ] },
 
   // L7 "Big rigs": NEW: the van (3 hits, CarTypes.rawBandWeights). Its animated card opens the level.
   { id: 7, name: 'Big rigs', laneCount: 3, colCount: 3, colors: ['Red', 'Blue', 'Green'], worldConfig: W(1),
@@ -148,7 +155,8 @@ const PROGRESSION = [
     duration: 100, spawnBudget: 14, laneTargetCarCount: 2, gridRows: BOARD_ROWS,
     hintText: 'NEW! Yellow bombs: four colors to match', goals: total(22) },
 
-  // L17 "Plates and pace": practice, armour and speeders together, four colours.
+  // L17 "Plates and pace": practice, armour and speeders together, four colours. 2026-12-07: the CAR SWAP
+  // is taught here (swap.SWAP_FROM), after the big bomb on L6 (lining cars up pays only with a big bomb).
   { id: 17, name: 'Plates and pace', laneCount: 3, colCount: 3, colors: ['Red', 'Blue', 'Green', 'Yellow'], worldConfig: W(0.7),
     duration: 100, spawnBudget: 14, laneTargetCarCount: 2, gridRows: BOARD_ROWS,
     traits: { armored: 0.08, speeder: 0.08 }, goals: total(24) },
@@ -304,7 +312,7 @@ for (const cfg of PROGRESSION) {
   if (cfg.traits && ((t.ts ?? 1) !== 1 || (t.gb ?? 1) !== 1)) { cfg.baseTraits = cfg.traits; cfg.traits = tuneTraits(cfg.traits, cfg.goals, t.ts ?? 1, t.gb ?? 1); }
   cfg.goals = cfg.goals.map(g => scaleGoal(g, t.gs ?? 1));
   if (t.heft != null) cfg.worldConfig = { ...cfg.worldConfig, heft: t.heft };
-  if (t.dp != null) cfg.doubleBombP = t.dp;   // more double bombs: the last lever for a level too hard at every floor
+  if (t.dc) { cfg.baseColors = cfg.colors; cfg.colors = cfg.colors.filter(c => c !== t.dc); }   // the tuner's last lever: one colour fewer
 }
 
 // COLOR CHANGE is now earned by chaining two strictly-consecutive multi-kills

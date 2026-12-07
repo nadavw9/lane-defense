@@ -33,7 +33,8 @@ import {
   KILLS_PER_BOMB } from '../director/DirectorConfig.js';
 import { CAR_TYPES, carHpFor } from '../director/CarTypes.js';
 import { openingRowsForLevel, clampInitialCarsToDepth, streakEnabledFor, BENCH_FROM_LEVEL } from '../game/LevelManager.js';
-import { swapEnabledFor, doubleChanceFor, bestSwapForShot, swapFor, swapOptions, swapCars as swapCarsRule } from '../game/swap.js';
+import { swapEnabledFor, bestSwapForShot, swapFor, swapOptions, swapCars as swapCarsRule } from '../game/swap.js';
+import { mergeEnabledFor, mergeInto, mergePlanFor } from '../game/mergeBomb.js';
 import { canTarget, advanceLaneCars, flipChameleons, healMenders, causesSurge, surgeOtherLanes, nextStreak, laneHeld, pushTrafficBack, rescueRowsBack, resolveBreach, wavesFor,
          revealStagedCars, stepSize, freeSpawnRow, placeArrival } from '../director/TrafficRules.js';
 import { shotPoints, nextChain, POINTS } from '../game/score.js';
@@ -181,7 +182,8 @@ export class SimulationRunner {
       // Each one is the live CONTINUE: breaching cars leave, traffic is pushed back.
       continues:          levelConfig.continues          ?? 0,
       swap:               levelConfig.swap,                          // undefined = by level id (swapEnabledFor); false = the non-swapper probe
-      doubleBombP:        levelConfig.doubleBombP,                   // undefined = DOUBLE_P from the swap level (doubleChanceFor)
+      merge:              levelConfig.merge,                         // undefined = by level id (mergeEnabledFor); false = no merging
+      firstBombs:         levelConfig.firstBombs         ?? null,   // L6 scripted opening column tops (ShooterDirector.setBombScript)
       swapPolicy:         levelConfig.swapPolicy ?? 'shot',                // probes only: 'never' = double bombs but no swaps
       convoy:             levelConfig.convoy             ?? null,   // motorbike-only lanes
       firstColors:        levelConfig.firstColors        ?? null,   // L1 scripted opening colours (CarDirector.setColorScript)
@@ -237,15 +239,18 @@ export class SimulationRunner {
     // CAR SWAP (swap.js), gated like the Hot Streak. The bot is the diligent swapper: before each
     // shot (each shot is one game turn) it makes the one swap that lets THIS shot take more cars
     // (bestSwapForShot), so the bands measure a player who uses the mechanic. `swap: false` = never.
-    const swapCfg = { id: this._cfg.levelId ?? 'daily', swap: this._cfg.swap, doubleBombP: this._cfg.doubleBombP };
     const swapOn  = typeof this._cfg.swap === 'boolean' ? this._cfg.swap
       : (this._cfg.levelId != null ? swapEnabledFor({ id: this._cfg.levelId }) : false);
+    // BIG BOMB BY MERGING (mergeBomb.js, 2026-12-07): the bot merges two plain same-colour tops when a
+    // lane's front two cars share that colour, and fires the big bomb (mergePlanFor). Same gating as swap.
+    const mergeOn = typeof this._cfg.merge === 'boolean' ? this._cfg.merge
+      : (this._cfg.levelId != null ? mergeEnabledFor({ id: this._cfg.levelId }) : false);
     // A car record carries the V2 trait state alongside row/hp/type/color.
     const rec = (car, row) => ({ row, hp: car.hp, maxHp: car.hp, type: car.type, color: car.color,
       trait: car.trait, armor: car.armor, altColor: car.altColor, recentHit: false });
     const shooterDir = new ShooterDirector({}, rng, arbiter);
     shooterDir.setColorBias(this._cfg.shooterColorWeights);   // §3c L10 v2 (same impl as live game)
-    shooterDir.setDoubleChance(swapOn ? doubleChanceFor(swapCfg) : 0);   // double bombs (same call as GameApp)
+    shooterDir.setBombScript(this._cfg.firstBombs ?? null);   // L6 opening tops (same call as GameApp)
     const phaseMan   = new IntensityPhase(duration);
 
     // Respect the level's real lane/column counts so low-lane tutorial levels
@@ -264,6 +269,7 @@ export class SimulationRunner {
       cars: [],  // Array of { row: number, hp: number, type: string, color: string }
     }));
     let   swapsMade = 0, swapMultiKills = 0, swapChances = 0, doublesFired = 0, doublesLined = 0;
+    let   mergesMade = 0;
     // BENCH (human profile, BENCH_FROM_LEVEL on): four slots, one store per turn, parity with BenchStorage.
     const benchOn = !!profile.useBench && typeof this._cfg.levelId === 'number' && this._cfg.levelId >= BENCH_FROM_LEVEL;
     const BENCH_SIZE = 4;
@@ -683,7 +689,8 @@ export class SimulationRunner {
             const usefulElsewhere = discreteLanes.some(l => l.cars[0] && l.cars[0] !== car && l.cars[0].color === s.color);
             score = (usefulElsewhere ? 0 : 100) - s.damage;
           } else if (s.isDouble) {
-            score = _lined(lane, s.color) ? 2 : 0.9;
+            // Big bomb: worth it on a car that needs two hits, or a one-hit car with its colour behind.
+            score = ((car.hp ?? 1) + (car.armor ?? 0) >= 2 || _lined(lane, s.color)) ? 2 : 0.9;
           } else {
             score = s.damage;
           }
@@ -730,6 +737,16 @@ export class SimulationRunner {
       for (const lane of urgentLanes) {
         if (lostAt !== null) break;
         if (lane.cars.length === 0) continue;
+        // MERGE: two plain tops of the front car's colour, the car behind it the same colour: one big
+        // bomb takes both. The source column's top is used up, the fire column's top becomes big.
+        const plan = mergeOn ? mergePlanFor(lane, columns.map(c => c.top()), usedCols) : null;
+        if (plan) {
+          mergeInto(columns[plan.fire].top(), columns[plan.source].top());
+          columns[plan.source].consume();
+          mergesMade++;
+          _fire(plan.fire, lane, _isCorrect());
+          continue;
+        }
         const bestCol = _pickCol(lane.cars[0], lane);
         if (bestCol !== -1) _fire(bestCol, lane, _isCorrect());
         else if (benchOn) _benchFire(lane);
@@ -782,6 +799,7 @@ export class SimulationRunner {
       carsKilled,
       carryOvers,
       swapsMade,
+      mergesMade,
       swapMultiKills,
       swapChances, doublesFired, doublesLined,
       fairnessOverrides: arbiter.overrideCount,
@@ -813,11 +831,12 @@ export class SimulationRunner {
       levelId: cfg.id, laneCount: cfg.laneCount, colCount: cfg.colCount,
       laneTargetCarCount: cfg.laneTargetCarCount, spawnBudget: cfg.spawnBudget,
       gridRows: cfg.gridRows, stepsPerRow: cfg.stepsPerRow, goals: cfg.goals ?? [],
-      milestone: cfg.milestone, waves: cfg.waves, swap: cfg.swap, doubleBombP: cfg.doubleBombP,
+      milestone: cfg.milestone, waves: cfg.waves, swap: cfg.swap,
       initialCars: cfg.initialCars ?? null, spawnScript: cfg.spawnScript ?? null,
       shooterColorWeights: cfg.shooterColorWeights ?? null,
       traits: cfg.traits ?? null,
       lights: cfg.lights ?? null, convoy: cfg.convoy ?? null, firstColors: cfg.firstColors ?? null,
+      firstBombs: cfg.firstBombs ?? null, merge: cfg.merge,
       streak: typeof cfg.streak === 'boolean' ? cfg.streak : null,
       ...opts,
     });

@@ -28,12 +28,23 @@ export const DEMO_SCENES = {
       steps: [[0.2, 'tag', 'CLOSEST!', 1], [0.8, 'shot', 0, 1], [1.45, 'boom', 1], [1.5, 'advance'], [2.1, 'shot', 1, 0], [2.75, 'boom', 0], [2.8, 'advance']],
     },
   },
+  big_bomb: {
+    ribbon: 'NEW!', title: 'BIG BOMB', sub: 'BOMB ONTO BOMB',
+    caption: 'Drag a bomb onto a bomb of the same color: one big bomb',
+    scene: {
+      // Two red bombs: one is dragged onto the other and they become one big bomb. It takes the two
+      // red cars lined up in lane 0 in one shot.
+      lanes: 2, cars: [{ lane: 0, row: 2, color: 'Red', type: BIKE }, { lane: 0, row: 1, color: 'Red', type: BIKE }, { lane: 1, row: 2, color: 'Blue', type: BIKE }],
+      bombs: ['Red', 'Red'], loop: 5.2,
+      steps: [[0.4, 'merge', 0, 1], [1.6, 'tag', 'ONE BIG BOMB!'], [2.0, 'shot', 1, 0], [2.7, 'boom', 0, 2], [2.85, 'boom', 0, 1], [3.1, 'tag', 'TWO CARS, ONE SHOT!']],
+    },
+  },
   car_swap: {
     ribbon: 'NEW!', title: 'SWITCH CARS', sub: 'DRAG CAR TO CAR',
-    caption: 'Same row? Switch two cars. Line up a color: a double bomb takes both!',
+    caption: 'Same row? Switch two cars. Line up a color: a big bomb can take both!',
     scene: {
       // Lane 0 holds red then blue; lane 1 blue then red. Switch the two back cars: lane 0 is red,
-      // red, and one DOUBLE red bomb takes both.
+      // red, and one BIG red bomb takes both.
       lanes: 2, cars: [{ lane: 0, row: 2, color: 'Red', type: BIKE }, { lane: 0, row: 1, color: 'Blue', type: BIKE },
                        { lane: 1, row: 2, color: 'Blue', type: BIKE }, { lane: 1, row: 1, color: 'Red', type: BIKE }],
       bombs: ['Red*2', 'Blue'], loop: 5.0,

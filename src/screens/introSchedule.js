@@ -16,11 +16,13 @@ export const LEVEL_START_CARDS = {
   // introduced by their animated NEW VEHICLE card, not listed here; the bench (L13) has its own
   // spotlight tutorial. Colours and traits are announced by the level's hint on its card.
   // L1 teaches the colour match in play (second_colour below, LevelManager firstColors), so L2
-  // adds only the lane. L6 car swap (swap.SWAP_FROM): drag a car onto a car in its row, they switch
-  // lanes; double bombs arrive with it (one bomb, two same-colour cars in a row).
+  // adds only the lane. L6 BIG BOMB (mergeBomb.js MERGE_FROM): drag a bomb onto a bomb of its colour
+  // and they become one big bomb (no random doubles any more). L17 car swap (swap.SWAP_FROM): drag a
+  // car onto a car in its row, they switch lanes; a big bomb then takes two lined-up cars.
   2:  ['lane_2'],
   3:  ['lane_3'],
-  6:  ['car_swap'],
+  6:  ['big_bomb'],
+  17: ['car_swap'],
   8:  ['freeze_booster'],
   11: ['supercharge'],
   12: ['goal_colour'],
@@ -47,7 +49,8 @@ export const REACTIVE_WINDOW = {
   second_colour:  [1, 1],
   first_miss:     [1, 2],
   wave_incoming:  [10, 10],   // the first WAVE 1 crest (TrafficRules.WAVES_FROM), an animated card
-  car_swap_guide: [6, 6],     // the first useful swap on the swap level: hand on the real cars (swap.SWAP_FROM)
+  big_bomb_guide: [6, 6],     // the first merge on the big bomb level: hand on the real column tops (mergeBomb.MERGE_FROM)
+  car_swap_guide: [17, 17],   // the first useful swap on the swap level: hand on the real cars (swap.SWAP_FROM)
   speeder:        [9, 9],     // the first speeder on the road (L9): "two steps a turn, stop it first" demo
   freeze_earned:  [8, 11],
   colour_change_earned: [21, 24],

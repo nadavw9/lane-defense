@@ -31,13 +31,13 @@ function _getPowerballTex(colorName) {
   }
   return _texCache[key];
 }
-// DOUBLE bomb (twinBomb.js): two of the colour's powerballs taped together, built once the base
+// BIG bomb (twinBomb.js, look C): the colour's powerball on an aura, built once the base
 // image has loaded; null until then (the caller shows the plain ball and asks again next frame).
 const _twinCache = {};
 function _getTwinTex(colorName) {
   const key = colorName.toLowerCase();
   if (_twinCache[key]) return _twinCache[key];
-  const canvas = twinBombCanvas(_getPowerballTex(colorName).image);
+  const canvas = twinBombCanvas(_getPowerballTex(colorName).image, 512, colorName);
   if (!canvas) return null;
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;

@@ -22,7 +22,7 @@ function makeDD({ inFlight, lanes, shooter = { color: 'Red' } }) {
   Object.assign(dd, {
     _state: 'dragging', inputBlocked: false, _dragSource: 'column', _dragSourceRow: 0, _dragSourceIdx: 1,
     _dragShooter: shooter, _lanes: lanes, _firingSlots: [null, null, null, null],
-    _isShotInFlight: () => inFlight.v, _benchReturnEnabled: false, _benchRenderer: null, _pending: null, _ghost: null,
+    _isShotInFlight: () => inFlight.v, _isMergeEnabled: () => false, _canMergeNow: () => false, _benchReturnEnabled: false, _benchRenderer: null, _pending: null, _ghost: null,
     _clearHighlights: vi.fn(), _showLaneHighlight: vi.fn(), _onLaneHover: vi.fn(), _hitTestBenchArea: () => false,
     _handleLaneDrop: vi.fn(), _snapBack: vi.fn(), _onColorMismatch: vi.fn(),
   });

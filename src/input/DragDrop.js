@@ -23,6 +23,7 @@
 import { Graphics, Container, Text, Sprite, Texture, Assets } from 'pixi.js';
 import { pixiTwinTexture } from '../renderer/twinBomb.js';
 import { canTarget } from '../director/TrafficRules.js';
+import { canMerge, mergeInto } from '../game/mergeBomb.js';
 import {
   ROAD_TOP_Y, ROAD_BOTTOM_Y, frontRowTapMargin,
   ROAD_TOP_X, ROAD_TOP_W, ROAD_BOTTOM_W,
@@ -165,7 +166,8 @@ export class DragDrop {
     benchRenderer,
     { onDeploy, onDeployFromBench, onBenchStore, onColorMismatch, onBenchFull, onBombPlaced,
       onLaneHover, onLaneClear, getColorBombArmed, onColumnPickup, onColorChangeTap,
-      isShotInFlight, onSwap, getSwappable, canSwapNow, onSwapDrag, onSwapRefused } = {},
+      isShotInFlight, onSwap, getSwappable, canSwapNow, onSwapDrag, onSwapRefused,
+      onMerge, isMergeEnabled, canMergeNow } = {},
     boosterState = null,
     _unused = null,
     firingSlots = null,
@@ -208,6 +210,13 @@ export class DragDrop {
     this._onSwapDrag    = onSwapDrag    ?? (() => {});
     this._onSwapRefused = onSwapRefused ?? (() => {});
     this._swapFrom = null; this._swapTo = null;
+    // BIG BOMB BY MERGING (mergeBomb.js, 2026-12-07): a release over a same-colour plain bomb merges.
+    // isMergeEnabled() -> the level has merging (from L6); canMergeNow() -> no shot in flight and the
+    // level is not over; onMerge({ source, target, sourceKind, sourceIdx, targetKind, targetIdx }) fires
+    // after the source is used up and the target made big.
+    this._onMerge       = onMerge       ?? (() => {});
+    this._isMergeEnabled = isMergeEnabled ?? (() => false);
+    this._canMergeNow   = canMergeNow   ?? (() => false);
     this._benchReturnEnabled = false;   // L5+ bench-return gate
     // Board depth for the current level — drives the BOMB-booster front-row tap
     // margin (frontRowTapMargin), which is half a ROW interval and therefore
@@ -403,6 +412,9 @@ export class DragDrop {
     this._clearHighlights();
     this._benchRenderer?.setHighlight(-1);
 
+    // Merge first: a release over a same-colour bomb merges, before the bench store, the bench
+    // return and the lane drop (a colour match is the only way those targets can be hit).
+    if (this._tryMerge(x, y)) return;
 
     // A release on the ROAD is a lane drop. The queue-slot hit circles (48px) reach up
     // into the front row, so without this a drop on the front car read as "drop on my
@@ -667,6 +679,60 @@ export class DragDrop {
     if (this._boosterState) this._boosterState.queueActionUsed = true;
   }
 
+  // ── Merge (BIG BOMB, mergeBomb.js) ─────────────────────────────────────────
+  // The column top or occupied bench slot under (x, y) that the held bomb can merge with, or null.
+  // A column target is a column's TOP (not the held column). A bench target is an occupied slot
+  // (not the held one). Only a held column TOP or a bench bomb merges.
+  _mergeTargetAt(x, y) {
+    const held = this._dragShooter;
+    if (!held) return null;
+    if (this._dragSource === 'column' && this._dragSourceRow !== 0) return null;
+    const col = this._hitTestColumn(x, y);
+    if (col !== -1 && !(this._dragSource === 'column' && col === this._dragSourceIdx)) {
+      const shooter = this._columns[col]?.top() ?? null;
+      if (shooter && canMerge(held, shooter)) return { kind: 'column', idx: col, shooter };
+    }
+    if (this._hitTestBenchArea(x, y)) {
+      const slot = this._benchRenderer?.hitTestSlot(x, y) ?? -1;
+      if (slot !== -1 && !(this._dragSource === 'bench' && slot === this._dragSourceIdx)) {
+        const shooter = this._benchStorage?.getSlot(slot) ?? null;
+        if (shooter && canMerge(held, shooter)) return { kind: 'bench', idx: slot, shooter };
+      }
+    }
+    return null;
+  }
+
+  // Performs a merge release at (x, y). Returns true when the release was a merge (or a refused
+  // merge that snapped back), false when it is not a merge target at all (the drop goes on as before).
+  _tryMerge(x, y) {
+    if (!this._isMergeEnabled() || !this._canMergeNow()) return false;
+    const target = this._mergeTargetAt(x, y);
+    if (!target) return false;
+    const source = this._dragShooter;
+    // The held bomb must still be where it was picked up (the column's top, or its bench slot).
+    const heldOk = this._dragSource === 'column'
+      ? this._columns[this._dragSourceIdx]?.top() === source
+      : this._benchStorage?.getSlot(this._dragSourceIdx) === source;
+    if (!heldOk) { this._snapBack(); return true; }
+
+    const sourceKind = this._dragSource, sourceIdx = this._dragSourceIdx;
+    if (sourceKind === 'column') this._columns[sourceIdx].consume();
+    else this._benchStorage.take(sourceIdx);
+    mergeInto(target.shooter, source);
+    this._shooterRenderer.draggingColumn = -1;
+    if (this._benchRenderer) this._benchRenderer.draggingSlot = -1;
+
+    const { x: tx, y: ty } = target.kind === 'column'
+      ? this._shooterRenderer.getQueueSlotCenter(target.idx, 0)
+      : this._benchRenderer.getSlotCenter(target.idx);
+    if (this._ghost) this._ghost.scale.set(1.0);
+    this._startAnim(this._ghost.x, this._ghost.y, tx, ty, FLY_DURATION, () => this._destroyGhost());
+    this._state = 'flying';
+    this._onMerge({ source, target: target.shooter, sourceKind, sourceIdx,
+      targetKind: target.kind, targetIdx: target.idx });
+    return true;
+  }
+
   _snapBack() {
     let cx, cy;
     if (this._dragSource === 'column') {
@@ -687,6 +753,14 @@ export class DragDrop {
   _updateHighlights(x, y) {
     this._clearHighlights();
     this._benchRenderer?.setHighlight(-1);
+
+    // The bomb under the finger glows when a release there would merge (the bomb is held).
+    const mergeHover = this._isMergeEnabled() && this._canMergeNow() ? this._mergeTargetAt(x, y) : null;
+    if (mergeHover) {
+      if (mergeHover.kind === 'bench') this._benchRenderer?.setHighlight(mergeHover.idx, true);
+      else this._shooterRenderer?.setReorderTarget(mergeHover.idx, 0, true);
+      return;
+    }
 
     // Over the bench tray: glow the slot the bomb will land in (same rule as the drop). Only the
     // top bomb can be benched; a refused drop (action used / bench full) glows red. This runs

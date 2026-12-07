@@ -49,30 +49,20 @@ export class CombatResolver {
 
   // ── Private ────────────────────────────────────────────────────────────────
 
+  // BIG BOMB (owner, 7 Dec): two hits (four when supercharged) on the FRONT car. A strong car takes them
+  // all itself; only what is left after the front car dies carries on, into the next car of the bomb's
+  // colour (the normal cascade, _applyDamage). Each plate on the front car takes one hit.
   _resolveDouble(shooter, lane, opts) {
-    const cars   = lane.cars ?? [];
-    const behind = cars[1] ?? null;                      // the second ball's car, chosen before the first lands
-    const single = { color: shooter.color, damage: 1 };
-    const first  = this.resolve(single, lane, opts);     // a mismatch misses here (DragDrop bounces it first)
-    if (!first.hit) return first;
-    const res = { ...first, destroyed: [...first.destroyed] };
-    // The second ball: the car that was behind, or (if the first ball's carry-over already took it)
-    // whoever is in front now; only a car of the bomb's colour takes it.
-    const target = behind && cars.includes(behind) ? behind : null;
-    if (!target || target.color !== shooter.color) return res;
-    res.secondHit = target;
-    if ((target.armor ?? 0) > 0) { target.armor -= 1; res.secondArmorBroken = true; return res; }
-    const dmg = opts.power ? 2 : 1;
-    const hp  = target.hp;
-    target.takeDamage(dmg);
-    target.recentHit = true;
-    res.damageDealt += Math.min(dmg, hp);
-    if (target.isDead()) {
-      cars.splice(cars.indexOf(target), 1);
-      res.destroyed.push({ color: target.color, type: target.type, trait: target.trait ?? null });
-      if (res.kills > 0) res.carryOverKills++;
-      res.kills++;
-    }
+    const front = lane.frontCar();
+    if (!front || front.color !== shooter.color) return MISS;   // DragDrop bounces a mismatch first
+    let left = shooter.damage * (opts.power ? 2 : 1);
+    let platesHit = 0;
+    while (left > 0 && (front.armor ?? 0) > 0) { front.armor -= 1; left--; platesHit++; }
+    const res = left > 0
+      ? this._applyDamage(left, shooter.color, lane)
+      : { kills: 0, carryOverKills: 0, damageDealt: 0, destroyed: [] };
+    res.hit = true;
+    if (platesHit > 0) { res.armorBroken = true; res.armorLeft = front.armor; }
     return res;
   }
 

@@ -43,7 +43,8 @@ import { GameState }       from '../game/GameState.js';
 import { GameLoop }        from '../game/GameLoop.js';
 import { CombatResolver }  from '../game/CombatResolver.js';
 import { LevelManager, LEVEL_COUNT, openingRowsForLevel, clampInitialCarsToDepth, streakEnabledFor, BENCH_FROM_LEVEL } from '../game/LevelManager.js';
-import { swapEnabledFor, swapOptions, doubleChanceFor } from '../game/swap.js';
+import { swapEnabledFor, swapOptions } from '../game/swap.js';
+import { mergeEnabledFor, canMerge } from '../game/mergeBomb.js';
 import { BoosterState }    from '../game/BoosterState.js';
 import { ProgressManager } from '../game/ProgressManager.js';
 import { applyDda }         from '../game/dda.js';
@@ -66,7 +67,7 @@ import { WinScreen, calcStars }       from '../screens/WinScreen.js';
 import { LoseScreen }                  from '../screens/LoseScreen.js';
 import { RescueOverlay }              from '../screens/RescueOverlay.js';
 import { isReducedMotion, setReducedMotion } from '../game/MotionPrefs.js';
-import { RESCUE_COIN_COST, KILLS_PER_BOMB } from '../director/DirectorConfig.js';
+import { RESCUE_COIN_COST, KILLS_PER_BOMB, COINS_PER_CAR, winCoins } from '../director/DirectorConfig.js';
 import { ColorPicker }                from '../screens/ColorPicker.js';
 import { PreLevelScreen }             from '../screens/PreLevelScreen.js';
 import { BoosterUnlockScreen }        from '../screens/BoosterUnlockScreen.js';
@@ -861,11 +862,12 @@ async function main() {
     trafficLights.setLights(gs.lights);
     gs.streakEnabled = streakEnabledFor(cfg);           // V2 Hot Streak
     gs.swapEnabled = swapEnabledFor(cfg);               // CAR SWAP (swap.js), one per turn
+    gs.mergeEnabled = mergeEnabledFor(cfg);             // BIG BOMB by merging (mergeBomb.js)
     gs.swapsLeft = 1; gs.swappedLanes.length = 0;
     streakMeter.setEnabled(gs.streakEnabled);
     streakMeter.reset();
     shooterDir.setColorBias(cfg.shooterColorWeights ?? null);   // §3c L10 v2 supply bias
-    shooterDir.setDoubleChance(doubleChanceFor(cfg));            // double bombs from the swap level (swap.js)
+    shooterDir.setBombScript(cfg.firstBombs ?? null);           // L6: the opening column tops (parity: SimulationRunner)
   }
 
   // ── Core level-start routine ──────────────────────────────────────────────
@@ -1137,6 +1139,10 @@ async function main() {
         const cards = levelStartCards(levelId);
         for (const key of cards) featureBanners.fire(key, '');
         if (levelHint && cards.length === 0 && !carIntroThisLevel) featureBanners.fire(levelHint.key, levelHint.text);
+        // L6: the opening is scripted with a merge on offer, so the guided merge follows the BIG BOMB
+        // card at once (queued behind the cards) instead of waiting for the first advance.
+        if (cards.length > 0) _enqueueModal((done) => { done(); _teachMerge(); });
+        else _teachMerge();
       }, tourPending ? 150 : 1500);
     }
 
@@ -1833,6 +1839,9 @@ async function main() {
     // Delay fanfare slightly so the screen fade-in completes first.
     setTimeout(() => audio.play('win_fanfare'), 300);
 
+    // A win pays at least the cheapest booster (DirectorConfig WIN_COIN_FLOOR): top up the level's earnings.
+    // Measured on the kills (gs.totalKills x COINS_PER_CAR), not the wallet: a coin rescue spent this level stays spent.
+    { const fromCars = gs.totalKills * COINS_PER_CAR; gs.coins += winCoins(fromCars) - fromCars; }
     // Persist coins. Boosters no longer carry over between levels (FIX 4E).
     progress.setCoins(gs.coins);
 
@@ -2372,10 +2381,50 @@ async function main() {
   gameLoop._onAdvance = () => {
     gameRenderer3D.onAdvance();
     _teachSecondColour();
+    _teachMerge();
     _teachSwap();
     _noticeSpeeder();
   };
-  // L6 (introSchedule car_swap_guide): the first time a swap would line two same-colour cars up at the
+  // L6 (introSchedule big_bomb_guide): the first time two column tops hold a merge (two plain bombs
+  // of one colour), the game pauses with a hand dragging one top onto the other on the REAL board
+  // (TutorialOrchestrator, like the swap guide: input stays open, the real merge completes it through
+  // onMerge -> completeIfActive('big_bomb')). Once ever.
+  let _mergeTutPair = null;
+  function _mergePairs() {
+    if (!gs.mergeEnabled || gs.isOver) return [];
+    const out = [];
+    for (let a = 0; a < gs.activeColCount; a++) {
+      for (let b = a + 1; b < gs.activeColCount; b++) {
+        const sa = columns[a]?.top() ?? null, sb = columns[b]?.top() ?? null;
+        if (sa && sb && canMerge(sa, sb)) out.push({ a, b });
+      }
+    }
+    return out;
+  }
+  function _teachMerge() {
+    const key = 'big_bomb_guide';
+    if (!gs.mergeEnabled || gs.isOver || featureBanners.has(key)) return;
+    if (currentLevelIsDaily || !reactiveAllowed(key, levelManager.levelNumber)) return;
+    const p = _mergePairs()[0];
+    if (!p) return;
+    const A = () => shooterRenderer.getTopShooterCenter(p.a);
+    const B = () => shooterRenderer.getTopShooterCenter(p.b);
+    const stillThere = () => !gs.isOver && _mergePairs().some(q => q.a === p.a && q.b === p.b);
+    setTimeout(() => {
+      if (!stillThere() || featureBanners.has(key)) return;   // the chance is gone: try again on a later advance
+      featureBanners.mark(key);
+      _mergeTutPair = { stillThere };
+      const a = A(), b = B();
+      tutOrch.start({
+        id: 'big_bomb', text: 'DRAG ONE BOMB ONTO THE OTHER',
+        bounds: () => ({ x: Math.min(a.x, b.x) - 46, y: Math.min(a.y, b.y) - 46, w: Math.abs(b.x - a.x) + 92, h: Math.abs(b.y - a.y) + 92 }),
+        handStart: a, handEnd: b, pauseGame: true,
+        skippable: true,   // a tap away lets it go, like the L1 BOMB lesson (owner, 6 Dec: nothing may hold the board)
+      });
+    }, 500);
+  }
+
+  // L6 (introSchedule car_swap_guide, moved to L17): the first time a swap would line two same-colour cars up at the
   // front of a lane (a double bomb then takes both), the game pauses with a hand dragging one car
   // onto the other on the REAL board (TutorialOrchestrator, like the bench: input stays open, the
   // real drag completes it through onSwap -> completeIfActive('car_swap')). Once ever.
@@ -2570,6 +2619,16 @@ async function main() {
         audio.play('armor_clang');
         haptics.light?.();
       },
+      // BIG BOMB BY MERGING (mergeBomb.js): a release over a same-colour plain bomb merges. Refused
+      // while a shot is in flight or the level is over (canMergeNow); the level's switch is isMergeEnabled.
+      isMergeEnabled: () => gs.mergeEnabled,
+      canMergeNow:    () => gs.mergeEnabled && !gs.isOver && !gameLoop._shotInFlight(),
+      onMerge: () => {
+        gs.mergesMade++;
+        audio.play('pip_fill', { index: 1 });   // a rising note: two bombs became one
+        haptics.light?.();
+        tutOrch.completeIfActive('big_bomb');
+      },
       onDeployFromBench: (shooter, laneIdx, release) => {
         if (laneIdx >= gs.activeLaneCount) return false;
         gameRenderer3D.setDropStart(laneIdx, release);   // bomb travels FROM release
@@ -2753,6 +2812,8 @@ async function main() {
     trafficLights.setVisible(!gs.isOver);
     stepRuler.setVisible(!gs.isOver);
     stepRuler.update(dt, gs);
+    if (_mergeTutPair && tutOrch.activeId() === 'big_bomb' && !_mergeTutPair.stillThere()) { tutOrch.dismiss(); _mergeTutPair = null; }
+    else if (_mergeTutPair && tutOrch.activeId() !== 'big_bomb') _mergeTutPair = null;
     if (_swapTutPair && tutOrch.activeId() === 'car_swap' && !_swapTutPair.stillThere()) { tutOrch.dismiss(); _swapTutPair = null; }
     else if (_swapTutPair && tutOrch.activeId() !== 'car_swap') _swapTutPair = null;
     hudRenderer.comboHeld = tutOrch.activeId() !== null;   // the combo never covers a hint's cars (PrimeTestLab S-01)

@@ -17,9 +17,9 @@ const at = (lanes, li, row) => lanes[li].cars.find(c => Math.abs(c.row - row) < 
 
 describe('swap — when two cars may trade lanes', () => {
   it('is on from L6, off before, overridable per level, on for the daily', () => {
-    expect(SWAP_FROM).toBe(6);
-    expect(swapEnabledFor({ id: 5 })).toBe(false);
-    expect(swapEnabledFor({ id: 6 })).toBe(true);
+    expect(SWAP_FROM).toBe(17);
+    expect(swapEnabledFor({ id: 16 })).toBe(false);
+    expect(swapEnabledFor({ id: 17 })).toBe(true);
     expect(swapEnabledFor({ id: 3, swap: true })).toBe(true);
     expect(swapEnabledFor({ id: 9, swap: false })).toBe(false);
     expect(swapEnabledFor({ id: 'daily' })).toBe(true);
@@ -74,14 +74,6 @@ describe('swap — the trade', () => {
 });
 
 describe('swap — double bomb chance and the shot helper', () => {
-  it('doubles from the swap level, per-level override, none before', async () => {
-    const { doubleChanceFor, DOUBLE_P } = await import('../src/game/swap.js');
-    expect(doubleChanceFor({ id: 5 })).toBe(0);
-    expect(doubleChanceFor({ id: 6 })).toBe(DOUBLE_P);
-    expect(doubleChanceFor({ id: 40, doubleBombP: 0.3 })).toBe(0.3);
-    expect(doubleChanceFor({ id: 40, swap: false, doubleBombP: 0.3 })).toBe(0);
-  });
-
   it('bestSwapForShot brings a same-colour car in behind the front car for a double', async () => {
     const { bestSwapForShot } = await import('../src/game/swap.js');
     const lanes = [lane(0, ['Red', 1, 3], ['Blue', 1, 2]), lane(1, ['Green', 1, 3], ['Red', 1, 2])];
@@ -89,10 +81,12 @@ describe('swap — double bomb chance and the shot helper', () => {
     expect(sw.a.car).toBe(at(lanes, 0, 2));
     expect(sw.b.car).toBe(at(lanes, 1, 2));
     expect(bestSwapForShot(lanes, 2, 0, 'Red', 1)).toBe(null);   // a plain bomb carries nothing over
-    // A DOUBLE bomb wants the red car behind even when the front car survives the first ball.
+    // A BIG bomb gives the front car both hits (owner rule 7 Dec): a 2-hit front car keeps them all.
     const big = [lane(0, ['Red', 2, 3], ['Blue', 1, 2]), lane(1, ['Green', 1, 3], ['Red', 2, 2])];
     expect(bestSwapForShot(big, 2, 0, 'Red', 2)).toBe(null);           // overflow: a hp-2 front car leaves nothing
-    expect(bestSwapForShot(big, 2, 0, 'Red', 2, true).b.car).toBe(at(big, 1, 2));
+    expect(bestSwapForShot(big, 2, 0, 'Red', 2, true)).toBe(null);
+    // ...and a one-hit front car passes the second hit on, so the swap is worth it.
+    expect(bestSwapForShot(lanes, 2, 0, 'Red', 2, true).b.car).toBe(at(lanes, 1, 2));
     const lined = [lane(0, ['Red', 1, 3], ['Red', 1, 2]), lane(1, ['Green', 1, 3], ['Blue', 1, 2])];
     expect(bestSwapForShot(lined, 2, 0, 'Red', 2)).toBe(null);
   });

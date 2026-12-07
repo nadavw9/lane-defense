@@ -17,9 +17,9 @@ const at = (lanes, li, row) => lanes[li].cars.find(c => Math.abs(c.row - row) < 
 
 describe('swap — when two cars may trade lanes', () => {
   it('is on from L6, off before, overridable per level, on for the daily', () => {
-    expect(SWAP_FROM).toBe(6);
-    expect(swapEnabledFor({ id: 5 })).toBe(false);
-    expect(swapEnabledFor({ id: 6 })).toBe(true);
+    expect(SWAP_FROM).toBe(17);
+    expect(swapEnabledFor({ id: 16 })).toBe(false);
+    expect(swapEnabledFor({ id: 17 })).toBe(true);
     expect(swapEnabledFor({ id: 3, swap: true })).toBe(true);
     expect(swapEnabledFor({ id: 9, swap: false })).toBe(false);
     expect(swapEnabledFor({ id: 'daily' })).toBe(true);

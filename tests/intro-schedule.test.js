@@ -148,3 +148,20 @@ describe('visual fixtures', () => {
     for (const k of live) expect(src, k).toContain(`'${k}'`);
   });
 });
+
+// BIG BOMB (2026-12-07): the merge is taught on L6 (MERGE_FROM); the car swap moved to L17 (SWAP_FROM),
+// after the big bomb, because lining cars up pays only with a big bomb.
+describe('big bomb and car swap placement (2026-12-07)', () => {
+  it('L6 opens with the big bomb card, and its guided merge is pinned to L6', async () => {
+    const { MERGE_FROM } = await import('../src/game/mergeBomb.js');
+    expect(MERGE_FROM).toBe(6);
+    expect(levelStartCards(6)).toEqual(['big_bomb']);
+    expect(REACTIVE_WINDOW.big_bomb_guide).toEqual([6, 6]);
+  });
+  it('L17 opens with the car swap card, and its guided swap is pinned to L17', async () => {
+    const { SWAP_FROM } = await import('../src/game/swap.js');
+    expect(SWAP_FROM).toBe(17);
+    expect(levelStartCards(17)).toEqual(['car_swap']);
+    expect(REACTIVE_WINDOW.car_swap_guide).toEqual([17, 17]);
+  });
+});

@@ -42,6 +42,12 @@ function allSourceFiles(dir = 'src', acc = []) {
   return acc;
 }
 
+// 2026-12-07: BIG BOMB BY MERGING was approved as a NEW mechanic (docs/superpowers/specs/2026-12-07-
+// merge-bomb-design.md): two plain bombs of one colour become one big bomb (mergeBomb.js, the
+// DragDrop onMerge callback). It shares none of the removed code, so the patterns below stay as they
+// were EXCEPT the GameLoop callback, which is now checked in GameLoop.js only (DragDrop's onMerge
+// option is the new mechanic's callback). Owner to confirm this carve-out.
+//
 // Comments may still MENTION merging — that history explains why the clearance
 // margin is 1.22 and why the reorder gate unlocks at L5, and deleting it would
 // erase the lesson. What must never return is merge CODE.
@@ -53,7 +59,7 @@ const CODE_PATTERNS = [
   [/\b_applyMerge\s*\(/,        'GameLoop._applyMerge()'],
   [/\b_verifyPlannedMerge\s*\(/,'GameLoop._verifyPlannedMerge()'],
   [/\b_settleStartingMerges\s*\(/, 'GameLoop._settleStartingMerges()'],
-  [/\b_onMerge\b/,              'GameLoop._onMerge callback'],
+  [/\b_onMerge\b/,              'GameLoop._onMerge callback', 'src/game/GameLoop.js'],
   [/\b_onAutoFill\b/,           'GameLoop._onAutoFill (merge re-check hook)'],
   [/\bmergeSequencer\b/,        'GameApp mergeSequencer'],
   [/\bdrawMergeOverlay\s*\(/,   'ShooterRenderer.drawMergeOverlay()'],
@@ -74,7 +80,8 @@ describe('the removed merge mechanic stays removed', () => {
     const offenders = [];
     for (const file of allSourceFiles()) {
       const code = stripComments(fs.readFileSync(file, 'utf8'));
-      for (const [re, label] of CODE_PATTERNS) {
+      for (const [re, label, only] of CODE_PATTERNS) {
+        if (only && !file.split(String.fromCharCode(92)).join("/").endsWith(only)) continue;
         if (re.test(code)) offenders.push(`${file}: ${label}`);
       }
     }

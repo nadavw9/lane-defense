@@ -84,6 +84,9 @@ export class GameState {
     this.swapsMade      = 0;
     this.swapMultiKills = 0;
     this.swappedLanes   = [];
+    // BIG BOMB BY MERGING (mergeBomb.js, 2026-12-07): set per level by GameApp (mergeEnabledFor).
+    this.mergeEnabled   = false;
+    this.mergesMade     = 0;
     this.streak        = 0;
     this.streakCharged = false;
 
@@ -247,6 +250,7 @@ export class GameState {
     this.swapsMade        = 0;
     this.swapMultiKills   = 0;
     this.swappedLanes     = [];
+    this.mergesMade       = 0;
     this.spawnBudget      = this._initialSpawnBudget;
     this.rescueUsed    = false;
     this.isOver        = false;

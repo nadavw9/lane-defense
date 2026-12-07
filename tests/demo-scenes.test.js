@@ -7,9 +7,9 @@ import { CARDS } from '../src/screens/guideContent.js';
 
 // Cards that stay a GuideCard on purpose: they ring a REAL board element and animate a hand there,
 // or have their own bespoke animated card.
-const HAND_GUIDED = new Set(['second_colour', 'car_swap_guide']);
+const HAND_GUIDED = new Set(['second_colour', 'big_bomb_guide', 'car_swap_guide']);
 const BESPOKE = new Set(['wave_incoming']);
-const OPS = new Set(['shot', 'bounce', 'shrink', 'grow', 'boom', 'advance', 'swap', 'hit', 'tag', 'counter', 'glow', 'unglow',
+const OPS = new Set(['shot', 'bounce', 'merge', 'shrink', 'grow', 'boom', 'advance', 'swap', 'hit', 'tag', 'counter', 'glow', 'unglow',
   'light', 'freeze', 'boosterTap', 'boosterPlus', 'recolor', 'plate', 'gift', 'surge', 'goalTick', 'wait']);
 
 describe('demo scenes cover the cards', () => {

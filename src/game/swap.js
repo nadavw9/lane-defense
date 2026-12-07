@@ -9,7 +9,7 @@
 //
 // Pure: shared by GameLoop and SimulationRunner (one rule, like CombatResolver). Cars have no id, so
 // the rule works on the car OBJECTS (models/Car or the simulator's plain records).
-export const SWAP_FROM = 6;   // taught by the SWAP card on this level (introSchedule)
+export const SWAP_FROM = 17;   // taught by the car_swap card on this level (introSchedule). Moved from L6 on 2026-12-07: the big bomb (mergeBomb.js) comes first.
 const EPS = 1e-6;
 
 export function swapEnabledFor(cfg) {

@@ -33,6 +33,21 @@ export function mergeInto(target, source) {
   return target;
 }
 
+/**
+ * The bot's merge plan for one lane (pure; the simulator's policy). The front car and the car behind
+ * it are one colour, so a big bomb would take both. Two plain bombs of that colour sit among the
+ * column tops (not `usedCols`): `fire` is the column whose bomb becomes big and fires, `source` the
+ * column whose top is merged into it. Null otherwise. `tops` is one entry per column (a bomb or null).
+ */
+export function mergePlanFor(lane, tops, usedCols = new Set()) {
+  const front = lane?.cars?.[0], behind = lane?.cars?.[1];
+  if (!front || !behind || (front.armor ?? 0) > 0) return null;
+  if (front.color !== behind.color) return null;
+  const same = [];
+  tops.forEach((s, c) => { if (s && !usedCols.has(c) && s.color === front.color && !isBig(s)) same.push(c); });
+  return same.length >= 2 ? { fire: same[0], source: same[1] } : null;
+}
+
 // A rainbow bomb (isColorBomb) and a big bomb (isDouble) never merge.
 function isBig(b) {
   return !!(b.isColorBomb || b.isDouble);

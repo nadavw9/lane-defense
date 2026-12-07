@@ -81,3 +81,29 @@ describe('merge — mergeInto', () => {
     expect(source.isDouble).toBe(false);
   });
 });
+
+// The simulator's merge policy (mergePlanFor): merge only when the front two cars share the colour.
+import { mergePlanFor } from '../src/game/mergeBomb.js';
+describe('merge — the bot plan (mergePlanFor)', () => {
+  const lane = (...colors) => ({ cars: colors.map(c => ({ color: c, armor: 0 })) });
+  it('lined up (front two the same colour) with two plain tops of that colour: merge the two columns', () => {
+    const tops = [bomb('Red'), bomb('Blue'), bomb('Red')];
+    expect(mergePlanFor(lane('Red', 'Red'), tops)).toEqual({ fire: 0, source: 2 });
+  });
+  it('not lined up: the front two cars differ, no merge', () => {
+    const tops = [bomb('Red'), bomb('Red')];
+    expect(mergePlanFor(lane('Red', 'Blue'), tops)).toBe(null);
+  });
+  it('only one plain top of that colour: no merge', () => {
+    const tops = [bomb('Red'), bomb('Blue')];
+    expect(mergePlanFor(lane('Red', 'Red'), tops)).toBe(null);
+  });
+  it('a big bomb or a rainbow never counts as one of the two', () => {
+    const tops = [bomb('Red'), bomb('Red', { damage: 2 }), bomb('Red', { damage: 0, isColorBomb: true })];
+    expect(mergePlanFor(lane('Red', 'Red'), tops)).toBe(null);
+  });
+  it('a used column is skipped', () => {
+    const tops = [bomb('Red'), bomb('Red'), bomb('Red')];
+    expect(mergePlanFor(lane('Red', 'Red'), tops, new Set([1]))).toEqual({ fire: 0, source: 2 });
+  });
+});

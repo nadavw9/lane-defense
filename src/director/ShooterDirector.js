@@ -19,6 +19,17 @@ export class ShooterDirector {
 
     // §3c L10 v2 — per-level bomb-SUPPLY color bias (null = off).
     this._colorBias = null;
+
+    // firstBombs (L6, 2026-12-07): the first bombs generated take these colours in order. They are
+    // the opening column tops, so a merge is on offer from the first move. Set per level by GameApp
+    // and SimulationRunner (parity), like CarDirector.setColorScript.
+    this._bombScript   = null;
+    this._bombScriptAt = 0;
+  }
+
+  setBombScript(colors) {
+    this._bombScript   = Array.isArray(colors) && colors.length > 0 ? colors.slice() : null;
+    this._bombScriptAt = 0;
   }
 
   // ─── Public API ───────────────────────────────────────────────────────────
@@ -50,7 +61,7 @@ export class ShooterDirector {
   // FairnessArbiter runs after generation and may override color or damage.
   generateShooter(column, gameState, phaseParams) {
     const colId  = this._colId(column);
-    const color  = this._overdueColor(gameState) ?? this._biasedColor(gameState) ?? this._demandMatchColor(gameState);
+    const color  = this._scriptedBomb(gameState) ?? this._overdueColor(gameState) ?? this._biasedColor(gameState) ?? this._demandMatchColor(gameState);
     // Never a double: a big bomb is made only by merging two plain bombs (mergeBomb.js).
     const shooter = new Shooter({ color, column: colId, damage: 1 });
     this._arbiter.checkShooter(shooter, gameState);   // may change the colour; a double stays double
@@ -72,6 +83,12 @@ export class ShooterDirector {
   }
 
   // ─── Private helpers ──────────────────────────────────────────────────────
+
+  _scriptedBomb(gameState) {
+    if (!this._bombScript || this._bombScriptAt >= this._bombScript.length) return null;
+    const c = this._bombScript[this._bombScriptAt++];
+    return gameState.colorPalette?.includes(c) ? c : null;
+  }
 
   _colId(column) {
     return (column !== null && typeof column === 'object') ? column.id : column;

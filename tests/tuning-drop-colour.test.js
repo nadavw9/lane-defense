@@ -9,9 +9,9 @@ const cfgOf = (id) => { const lm = new LevelManager(); lm.goToLevel(id); return 
 const dropped = Object.entries(LATE_TUNING).filter(([, t]) => t.dc != null).map(([id, t]) => [Number(id), t.dc]);
 
 describe('lateTuning dc: one colour fewer on the levels too hard at every floor', () => {
-  it('is used by the levels that missed their band without it (L79, L86, L157)', () => {
+  it('is used by the levels still too hard at every other floor (L86, L157 after the 7 Dec retune)', () => {
     const ids = dropped.map(([id]) => id);
-    for (const id of [79, 86, 157]) expect(ids, `L${id}`).toContain(id);
+    for (const id of [86, 157]) expect(ids, `L${id}`).toContain(id);
   });
 
   it('removes that colour from the level and keeps the authored palette on baseColors', () => {

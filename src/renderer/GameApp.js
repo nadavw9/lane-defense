@@ -67,7 +67,7 @@ import { WinScreen, calcStars }       from '../screens/WinScreen.js';
 import { LoseScreen }                  from '../screens/LoseScreen.js';
 import { RescueOverlay }              from '../screens/RescueOverlay.js';
 import { isReducedMotion, setReducedMotion } from '../game/MotionPrefs.js';
-import { RESCUE_COIN_COST, KILLS_PER_BOMB } from '../director/DirectorConfig.js';
+import { RESCUE_COIN_COST, KILLS_PER_BOMB, COINS_PER_CAR, winCoins } from '../director/DirectorConfig.js';
 import { ColorPicker }                from '../screens/ColorPicker.js';
 import { PreLevelScreen }             from '../screens/PreLevelScreen.js';
 import { BoosterUnlockScreen }        from '../screens/BoosterUnlockScreen.js';
@@ -1139,6 +1139,10 @@ async function main() {
         const cards = levelStartCards(levelId);
         for (const key of cards) featureBanners.fire(key, '');
         if (levelHint && cards.length === 0 && !carIntroThisLevel) featureBanners.fire(levelHint.key, levelHint.text);
+        // L6: the opening is scripted with a merge on offer, so the guided merge follows the BIG BOMB
+        // card at once (queued behind the cards) instead of waiting for the first advance.
+        if (cards.length > 0) _enqueueModal((done) => { done(); _teachMerge(); });
+        else _teachMerge();
       }, tourPending ? 150 : 1500);
     }
 
@@ -1835,6 +1839,9 @@ async function main() {
     // Delay fanfare slightly so the screen fade-in completes first.
     setTimeout(() => audio.play('win_fanfare'), 300);
 
+    // A win pays at least the cheapest booster (DirectorConfig WIN_COIN_FLOOR): top up the level's earnings.
+    // Measured on the kills (gs.totalKills x COINS_PER_CAR), not the wallet: a coin rescue spent this level stays spent.
+    { const fromCars = gs.totalKills * COINS_PER_CAR; gs.coins += winCoins(fromCars) - fromCars; }
     // Persist coins. Boosters no longer carry over between levels (FIX 4E).
     progress.setCoins(gs.coins);
 
@@ -2412,6 +2419,7 @@ async function main() {
         id: 'big_bomb', text: 'DRAG ONE BOMB ONTO THE OTHER',
         bounds: () => ({ x: Math.min(a.x, b.x) - 46, y: Math.min(a.y, b.y) - 46, w: Math.abs(b.x - a.x) + 92, h: Math.abs(b.y - a.y) + 92 }),
         handStart: a, handEnd: b, pauseGame: true,
+        skippable: true,   // a tap away lets it go, like the L1 BOMB lesson (owner, 6 Dec: nothing may hold the board)
       });
     }, 500);
   }

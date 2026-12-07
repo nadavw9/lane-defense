@@ -88,10 +88,11 @@ const PROGRESSION = [
 
   // L6 "Big bomb": NEW: drag a bomb onto a bomb of its colour and they become ONE big bomb (mergeBomb.js,
   // MERGE_FROM). The opening is scripted so the first merge is on offer at once: the column tops are
-  // red, red, blue (firstBombs), and lane 1 holds two reds lined up (initialCars), so the big bomb takes both.
+  // red, blue, red (firstBombs: the reds sit on columns 1 and 3, because the fairness rule FR-5 recolours a
+  // second column top that matches the only other filled one), and lane 1 holds two reds lined up (initialCars).
   { id: 6, name: 'Big bomb', laneCount: 3, colCount: 3, colors: ['Red', 'Blue', 'Green'], worldConfig: W(1),
     duration: 100, spawnBudget: 11, laneTargetCarCount: 2, gridRows: BOARD_ROWS, goals: total(10),
-    firstBombs: ['Red', 'Blue', 'Green', 'Red', 'Blue', 'Green', 'Blue', 'Green', 'Red'],
+    firstBombs: ['Red', 'Blue', 'Green', 'Blue', 'Green', 'Blue', 'Red', 'Green', 'Blue'],
     initialCars: [
       { lane: 0, row: 0, color: 'Blue' }, { lane: 0, row: 1, color: 'Green' }, { lane: 0, row: 2, color: 'Blue' },
       { lane: 1, row: 0, color: 'Green' }, { lane: 1, row: 1, color: 'Red' }, { lane: 1, row: 2, color: 'Red' },
@@ -311,6 +312,7 @@ for (const cfg of PROGRESSION) {
   if (cfg.traits && ((t.ts ?? 1) !== 1 || (t.gb ?? 1) !== 1)) { cfg.baseTraits = cfg.traits; cfg.traits = tuneTraits(cfg.traits, cfg.goals, t.ts ?? 1, t.gb ?? 1); }
   cfg.goals = cfg.goals.map(g => scaleGoal(g, t.gs ?? 1));
   if (t.heft != null) cfg.worldConfig = { ...cfg.worldConfig, heft: t.heft };
+  if (t.dc) { cfg.baseColors = cfg.colors; cfg.colors = cfg.colors.filter(c => c !== t.dc); }   // the tuner's last lever: one colour fewer
 }
 
 // COLOR CHANGE is now earned by chaining two strictly-consecutive multi-kills

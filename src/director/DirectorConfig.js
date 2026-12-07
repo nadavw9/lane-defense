@@ -185,6 +185,10 @@ export const CARRYOVER_COIN_BONUS = 5; // coins for a carry-over kill
 // ladder, so this went 10 -> 6 to keep the same earn rate per level.
 export const KILLS_PER_BOMB = 10;   // 2026-10-30: 6 -> 10 (a lane clear every 6 kills flattened the early game)
 export const COINS_PER_CAR = 2;   // 2026-10-30: levels are twice as long again, so a win pays the same as before
+// A win pays at least one cheapest booster (2026-12-07: without the random double bombs the tuner
+// shortened many goals, so a short level could pay 8-18 coins). Top-up on the win screen only.
+export const WIN_COIN_FLOOR = 20;
+export const winCoins = (earned) => Math.max(earned, WIN_COIN_FLOOR);
 export const RESCUE_COIN_COST = 60;   // continue after a breach, as an alternative to the ad
 
 // ─── Deploy Time Dilation ─────────────────────────────────────────────────────

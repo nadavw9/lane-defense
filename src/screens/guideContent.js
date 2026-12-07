@@ -50,7 +50,7 @@ export const CARDS = {
   // In play on L1, when the first blue car reaches the front (GameApp puts the hand on the blue bomb).
   second_colour:   { title: 'A BLUE CAR!', text: 'A red bomb bounces off it. A bomb only hurts cars of its own color: drag the BLUE one!', target: 'bombs' },
   big_bomb:        { title: 'BIG BOMB', text: 'Drag a bomb onto a bomb of the same color: they become one big bomb.', target: 'bombs' },
-  car_swap:        { title: 'SWITCH CARS', text: 'Drag a car onto a car in its row: they switch lanes. One switch a turn. Line up one color: a BIG BOMB takes both!', target: 'road' },
+  car_swap:        { title: 'SWITCH CARS', text: 'Drag a car onto a car in its row: they switch lanes. One switch a turn. Line up one color: a BIG BOMB can take both!', target: 'road' },
   combo:           { title: 'COMBO!', text: 'Destroy cars quickly, one after another, for bonus coins.', target: 'goal' },
   supercharge:     { title: 'SUPERCHARGE', text: 'Destroy a car 5 shots in a row to charge the bombs in front. Fire one: it hits twice!', target: 'bombs' },
   goal_colour:     { title: 'A COLOR GOAL', text: 'Only cars of this color count toward the goal.', target: 'goal' },

@@ -1,6 +1,7 @@
 // BIG BOMB BY MERGING (2026-12-07, spec docs/superpowers/specs/2026-12-07-merge-bomb-design.md).
 // The player drags a plain bomb onto another plain bomb of the SAME colour: the two become ONE big
-// bomb in the target's place (damage 2, `isDouble`, fired by CombatResolver._resolveDouble); the
+// bomb in the target's place (damage 2, `isDouble`, fired by CombatResolver._resolveDouble: two hits on
+// the front car, the rest carries on only after it dies); the
 // source is used up (the caller removes it). Replaces the random double bomb (no roll any more).
 //
 // Pure: shared by DragDrop (player) and SimulationRunner (bot). Works on Shooter objects.
@@ -34,15 +35,19 @@ export function mergeInto(target, source) {
 }
 
 /**
- * The bot's merge plan for one lane (pure; the simulator's policy). The front car and the car behind
- * it are one colour, so a big bomb would take both. Two plain bombs of that colour sit among the
- * column tops (not `usedCols`): `fire` is the column whose bomb becomes big and fires, `source` the
- * column whose top is merged into it. Null otherwise. `tops` is one entry per column (a bomb or null).
+ * The bot's merge plan for one lane (pure; the simulator's policy). A big bomb gives the FRONT car two
+ * hits and only what is left after it dies carries on (owner rule 7 Dec), so it beats a plain bomb when
+ * the front car needs two hits (2+ HP or a plate), or is a one-hit car with a car of its colour right
+ * behind. Two plain bombs of that colour must sit among the column tops (not `usedCols`): `fire` is the
+ * column whose bomb becomes big and fires, `source` the column merged into it. Null otherwise. `tops`
+ * is one entry per column (a bomb or null).
  */
 export function mergePlanFor(lane, tops, usedCols = new Set()) {
   const front = lane?.cars?.[0], behind = lane?.cars?.[1];
-  if (!front || !behind || (front.armor ?? 0) > 0) return null;
-  if (front.color !== behind.color) return null;
+  if (!front) return null;
+  const needsTwo = (front.hp ?? 1) + (front.armor ?? 0) >= 2;
+  const carries  = !needsTwo && behind && behind.color === front.color;
+  if (!needsTwo && !carries) return null;
   const same = [];
   tops.forEach((s, c) => { if (s && !usedCols.has(c) && s.color === front.color && !isBig(s)) same.push(c); });
   return same.length >= 2 ? { fire: same[0], source: same[1] } : null;

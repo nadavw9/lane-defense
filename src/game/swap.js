@@ -64,9 +64,8 @@ export function swapCars(lanes, laneA, carA, laneB, carB) {
 
 /**
  * The one swap that makes THIS shot do more: the bomb `color` is about to hit lane `laneIdx`. A
- * DOUBLE bomb's second ball hits the car right behind the front car, only if it is the bomb's colour
- * (CombatResolver); a plain bomb with damage to spare (the supercharge) carries into it the same
- * way. When that car is another colour, find a bare car of the bomb's colour in its row in another
+ * bomb with damage to spare after the front car dies (a BIG bomb on a one-hit car, a supercharge)
+ * carries into the car right behind it, only if it is the bomb's colour (CombatResolver). When that car is another colour, find a bare car of the bomb's colour in its row in another
  * lane. Returns `{ a: { lane, car }, b: { lane, car } }` (a = the car leaving the shot lane) or null.
  * Used by the simulator (the diligent swapper) and the QA bot.
  */
@@ -74,7 +73,10 @@ export function bestSwapForShot(lanes, activeLaneCount, laneIdx, color, damage, 
   const cars = lanes[laneIdx]?.cars ?? [];
   const front = cars[0], next = cars[1];
   if (!front || !next || front.color !== color) return null;
-  if (!isDouble && ((front.armor ?? 0) > 0 || damage <= front.hp)) return null;   // nothing reaches the car behind
+  // Does anything reach the car behind? A plain bomb's plate takes all of it; a BIG bomb gives the front
+  // car its hits one by one (a plate takes one) and only the rest carries on (owner rule 7 Dec).
+  const reach = isDouble ? damage - (front.armor ?? 0) : ((front.armor ?? 0) > 0 ? 0 : damage);
+  if (reach <= front.hp) return null;
   if (next.color === color) return null;                                         // already lined up
   return swapFor(lanes, activeLaneCount, laneIdx, next, color);
 }

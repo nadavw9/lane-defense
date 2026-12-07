@@ -21,10 +21,11 @@ approved: "מאשר הכל" (all recommendations), so this replaces the double b
 - Drop priority: a release over a same-colour mergeable bomb merges; everything else keeps today's
   behaviour (bench store into an empty slot, bench -> queue return onto a column of another colour,
   lane drop, snap back).
-- The big bomb fires exactly like the old double bomb (`Shooter.isDouble`, damage 2,
-  `CombatResolver._resolveDouble`): ball 1 is a normal hit on the front car, ball 2 hits the car right
-  behind it only if it is the bomb's colour. The internal flag name `isDouble` stays (less churn);
-  player-facing words say BIG BOMB.
+- The big bomb (`Shooter.isDouble`, damage 2, `CombatResolver._resolveDouble`) gives BOTH hits to the
+  FRONT car (owner correction, 7 Dec: "a strong car takes the two hits itself"). Only when the front
+  car explodes with damage left over (a motorbike first) does the rest carry into the next car, and
+  only if it is the bomb's colour (the normal cascade). A plate takes one hit. Supercharged: four
+  hits. The internal flag name `isDouble` stays (less churn); player-facing words say BIG BOMB.
 
 ## No more random doubles
 `DOUBLE_P`, `doubleChanceFor`, `ShooterDirector.setDoubleChance` rolls and the tuner's per-level `dp`
@@ -52,6 +53,8 @@ bomb is held, the bombs it can merge with glow.
 The sim's bot merges when it pays: before firing a plain bomb of colour c at a lane whose front car
 and the car behind are both c (after its swap logic, from L17), if another plain c bomb is available
 among the column tops (and bench, when the sim models it), it merges and fires the big bomb.
+After the 7 Dec damage correction the bot merges when the front car needs two hits (2+ HP or a plate),
+or is a one-hit car with a car of its colour right behind it (mergePlanFor).
 Retune `node tools/tune-levels.mjs 1-200 300 --write`.
 
 ## Done when

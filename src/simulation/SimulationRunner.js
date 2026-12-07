@@ -689,7 +689,8 @@ export class SimulationRunner {
             const usefulElsewhere = discreteLanes.some(l => l.cars[0] && l.cars[0] !== car && l.cars[0].color === s.color);
             score = (usefulElsewhere ? 0 : 100) - s.damage;
           } else if (s.isDouble) {
-            score = _lined(lane, s.color) ? 2 : 0.9;
+            // Big bomb: worth it on a car that needs two hits, or a one-hit car with its colour behind.
+            score = ((car.hp ?? 1) + (car.armor ?? 0) >= 2 || _lined(lane, s.color)) ? 2 : 0.9;
           } else {
             score = s.damage;
           }

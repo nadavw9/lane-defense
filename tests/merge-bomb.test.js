@@ -82,15 +82,26 @@ describe('merge — mergeInto', () => {
   });
 });
 
-// The simulator's merge policy (mergePlanFor): merge only when the front two cars share the colour.
+// The simulator's merge policy (mergePlanFor): merge when the big bomb beats a plain one (owner rule
+// 7 Dec: two hits on the front car, only what is left after it dies carries on): the front car needs
+// two hits (2+ HP, or a plate), or it is a one-hit car with a car of its colour right behind it.
 import { mergePlanFor } from '../src/game/mergeBomb.js';
 describe('merge — the bot plan (mergePlanFor)', () => {
-  const lane = (...colors) => ({ cars: colors.map(c => ({ color: c, armor: 0 })) });
-  it('lined up (front two the same colour) with two plain tops of that colour: merge the two columns', () => {
+  const car = (spec) => { const [color, hp = 1, armor = 0] = Array.isArray(spec) ? spec : [spec]; return { color, hp, armor }; };
+  const lane = (...cars) => ({ cars: cars.map(car) });
+  it('a one-hit car with a car of its colour behind: merge the two columns', () => {
     const tops = [bomb('Red'), bomb('Blue'), bomb('Red')];
     expect(mergePlanFor(lane('Red', 'Red'), tops)).toEqual({ fire: 0, source: 2 });
   });
-  it('not lined up: the front two cars differ, no merge', () => {
+  it('a strong front car (2 HP) takes both hits: merge even with another colour behind', () => {
+    const tops = [bomb('Red'), bomb('Red')];
+    expect(mergePlanFor(lane(['Red', 2], 'Blue'), tops)).toEqual({ fire: 0, source: 1 });
+  });
+  it('a plated one-hit car: merge (one hit for the plate, one for the car)', () => {
+    const tops = [bomb('Red'), bomb('Red')];
+    expect(mergePlanFor(lane(['Red', 1, 1], 'Blue'), tops)).toEqual({ fire: 0, source: 1 });
+  });
+  it('a lone one-hit car (another colour behind): a plain bomb is enough, no merge', () => {
     const tops = [bomb('Red'), bomb('Red')];
     expect(mergePlanFor(lane('Red', 'Blue'), tops)).toBe(null);
   });

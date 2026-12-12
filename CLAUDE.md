@@ -21,8 +21,8 @@ GameLoop AND the sim: a car that would cross stops ON the line, the cars behind 
 `_onSafetyHold(lane)` -> GameApp: `FTUEOverlay.showHoldHand(colFn, lane)` (the L1 hand, any lane,
 "Stop the closest car first!") + heartbeat; no matching bomb on offer = no hand. Test
 `tests/safety-net.test.js`; real-game QA `scripts/_safety-net-qa.mjs` (worst careless player:
-net off = loss after 9 shots, net on = won). L3 is still below its band since the barriers went
-(careless ~50% loss): open, waits for the owner's call.
+net off = loss after 9 shots, net on = won). L3 (owner's pick, 13 Dec, PR #62): two cars per lane (was three), careless
+90% / careful 100% (was 50% / 94%), `tests/l3-band.test.js`, `scripts/_l3-probe.mjs`, `_l3-qa.mjs`.
 
 ### CAR SWAP + BIG BOMB BY MERGING (2026-11-29 swap; 2026-12-07 merge, branch `feat/merge-bomb`) — read first
 

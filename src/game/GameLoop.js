@@ -10,7 +10,7 @@ import { CAR_TYPES, carHpFor } from '../director/CarTypes.js';
 import { Shooter } from '../models/Shooter.js';
 import { shotPoints, nextChain, POINTS } from './score.js';
 import { canSwap, swapCars as swapCarsRule } from './swap.js';
-import { canTarget, advanceLaneCars, flipChameleons, healMenders, causesSurge, surgeOtherLanes, nextStreak, STREAK_TO_CHARGE, laneHeld, resolveBreach,
+import { canTarget, advanceLaneCars, flipChameleons, healMenders, causesSurge, surgeOtherLanes, nextStreak, STREAK_TO_CHARGE, laneHeld, resolveBreach, holdAtLine,
          revealStagedCars, stepSize, freeSpawnRow, placeArrival } from '../director/TrafficRules.js';
 
 const MULTI_KILLS_PER_BOMB = 3;    // multi-kills (2+ cars/shot) banked to earn a color bomb
@@ -635,6 +635,17 @@ export class GameLoop {
     // 2. Breach check (TrafficRules.resolveBreach, the simulator runs the same rule): the first car
     //    past the last row is the loss. EVERY lane is resolved before the loss is declared (the
     //    simulator does the same), so a CONTINUE resumes with no car parked past the line.
+    //    SAFETY NET (L1-2, level flag): the car stops on the line instead, the lane is reported so
+    //    the renderer can show the bomb for it (TrafficRules.holdAtLine; the simulator does the same).
+    if (gs.safetyNet) {
+      for (let li = 0; li < gs.activeLaneCount; li++) {
+        const cars = gs.lanes[li].cars;
+        if (holdAtLine(cars, MAX_ROW)) {
+          for (const car of cars) car.position = this._rowToPosition(car.row, ROWS);
+          this._onSafetyHold?.(li);
+        }
+      }
+    }
     let lostLane = -1;
     for (let li = 0; li < gs.activeLaneCount; li++) {
       const lane = gs.lanes[li];

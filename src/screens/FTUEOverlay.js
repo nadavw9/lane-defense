@@ -111,6 +111,14 @@ export class FTUEOverlay {
     this._stopHandDemo();
   }
 
+  // SAFETY NET (L1-2): a car was stopped on the line (GameLoop._onSafetyHold). The hand drags the bomb
+  // that matches it (columnFn, read per frame) onto its lane. Same lane already shown: keep that loop.
+  showHoldHand(columnFn, lane) {
+    if (this._handDemo && !this._handDemo.done && this._handDemo.lane === lane) return;
+    this._stopHandDemo();
+    this._buildHandDemo(this._appW, 0, columnFn, { lane, text: 'Stop the closest car first!' });
+  }
+
   // Call when the player scores their first kill (used by L2 combo hint).
   onFirstKill() {
     if (this._levelId !== 2 || this._comboHintOn) return;
@@ -178,7 +186,7 @@ export class FTUEOverlay {
       this._handDemo.t += dt;
       const { emoji, trailG, startY, endY, baseScale } = this._handDemo;
       const startX = getColumnScreenX(this._handDemo.demoColumn?.() ?? 0);
-      const endX   = getLaneScreenX(0);
+      const endX   = getLaneScreenX(this._handDemo.lane ?? 0);
       const cycleT = this._handDemo.t % HAND_CYCLE;
 
       if (Math.floor(this._handDemo.t / HAND_CYCLE) >= HAND_LOOPS) {
@@ -327,12 +335,12 @@ export class FTUEOverlay {
     return grp;
   }
 
-  _buildHandDemo(appW, _appH, demoColumn = null) {
+  _buildHandDemo(appW, _appH, demoColumn = null, { lane = 0, text = 'Drag bombs to matching cars!' } = {}) {
     // Banner
     const grp = new Container();
     this._container.addChild(grp);
 
-    const txt = bodyText('Drag bombs to matching cars!', 16, 0xFFFFFF);
+    const txt = bodyText(text, 16, 0xFFFFFF);
     const bw = Math.min(appW - 40, txt.width + 44);
     const bg = new Graphics();
     bg.roundRect((appW - bw) / 2, 0, bw, 38, 19).fill({ color: 0x17143A, alpha: 0.96 }).stroke({ color: GOLD, width: 2.5 });
@@ -366,7 +374,7 @@ export class FTUEOverlay {
     const endY   = ROAD_BOTTOM_Y - 35;
     emoji.y = startY;
 
-    this._handDemo = { grp, emoji, trailG, hitbox, startY, endY, demoColumn, t: 0, done: false, baseScale: emoji.scale.x };
+    this._handDemo = { grp, emoji, trailG, hitbox, startY, endY, demoColumn, lane, t: 0, done: false, baseScale: emoji.scale.x };
   }
 
   _stopHandDemo() {

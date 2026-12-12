@@ -77,8 +77,12 @@ const PROGRESSION = [
   // just drag the bombs with 2 available options"). Three columns, so choosing a bomb is a choice.
   // 2026-11-14: three cars queue per lane (was two), the same "which lane first" pass as L2.
   // think-probe: closest-first 100% win, 7% lose a barrier; careless 93% win, 58% lose a barrier.
+  // 2026-12-13 (owner chose "back to its band"): those numbers date from the one-free-breach rule; since
+  // the first breach loses (26 Nov) careless play lost ~50%. Two cars queue per lane (was three):
+  // scripts/_l3-probe.mjs closest-first 100%, careless 90.4% (was 94.4% / 49.6%). The closest car still
+  // matters (a 10-point gap), it just no longer ends a new player's third game half the time.
   { id: 3, name: 'Three lanes', laneCount: 3, colCount: 3, colors: ['Red', 'Blue'], worldConfig: W(1),
-    duration: 90, spawnBudget: 10, laneTargetCarCount: 3, gridRows: BOARD_ROWS,
+    duration: 90, spawnBudget: 10, laneTargetCarCount: 2, gridRows: BOARD_ROWS,
     hintText: 'Every hit moves ALL traffic one step. Stop the closest car first!', showAreaLabels: true,
     goals: total(14) },
 

@@ -11,6 +11,19 @@ An approved 3-workstream master plan is in progress (WS1 testing DONE → WS2 UI
 Route mechanical spec-execution to cheaper models; reserve Fable/Opus for design judgment
 (playbook §2).
 
+### SAFETY NET ON L1-2 (2026-12-12, branch `feat/safety-net`)
+
+Onboarding research (12 games, `traffic-bomb-ads/research/2026-12-10-onboarding-research.md`): the
+first levels of the best puzzle games cannot be lost, and the lesson is shown at the critical moment
+(Candy Crush's tutorial hand). Careless play lost L2 ~7%. Level flag `safetyNet` (L1, L2):
+`TrafficRules.holdAtLine(cars, maxRow)` runs after the traffic move and before `resolveBreach`, in
+GameLoop AND the sim: a car that would cross stops ON the line, the cars behind queue. GameLoop
+`_onSafetyHold(lane)` -> GameApp: `FTUEOverlay.showHoldHand(colFn, lane)` (the L1 hand, any lane,
+"Stop the closest car first!") + heartbeat; no matching bomb on offer = no hand. Test
+`tests/safety-net.test.js`; real-game QA `scripts/_safety-net-qa.mjs` (worst careless player:
+net off = loss after 9 shots, net on = won). L3 is still below its band since the barriers went
+(careless ~50% loss): open, waits for the owner's call.
+
 ### CAR SWAP + BIG BOMB BY MERGING (2026-11-29 swap; 2026-12-07 merge, branch `feat/merge-bomb`) — read first
 
 **2026-12-07: doubles are no longer random.** A big bomb (the old double, `Shooter.isDouble`) is made

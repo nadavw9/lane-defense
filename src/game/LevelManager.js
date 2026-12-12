@@ -58,7 +58,8 @@ const PROGRESSION = [
   { id: 1, name: 'First shot', laneCount: 1, colCount: 2, colors: ['Red', 'Blue'], worldConfig: W(1),
     duration: 60, spawnBudget: 5, laneTargetCarCount: 3, gridRows: BOARD_ROWS, showArrow: true,   // 3 queued: the BOMB booster's lane clear must be visible
     firstColors: ['Red', 'Red', 'Red', 'Red', 'Red', 'Blue'],
-    hintText: 'Drag the matching bomb to the lane', goals: total(10) },
+    hintText: 'Drag the matching bomb to the lane', goals: total(10),
+    safetyNet: true },   // 2026-12-12: a car stops on the line, the hand shows its bomb (TrafficRules.holdAtLine)
 
   // L2 "Second lane": NEW: a second lane (the colours were taught on L1).
   // 2026-11-14 (owner: L1-3 "no thinking at all"; chose "which lane first"): three cars queue per
@@ -66,7 +67,11 @@ const PROGRESSION = [
   // matters. tools/think-probe.mjs: closest-first 100% win, 0% barriers; careless 100%, 7%.
   { id: 2, name: 'Second lane', laneCount: 2, colCount: 2, colors: ['Red', 'Blue'], worldConfig: W(1),
     duration: 70, spawnBudget: 8, laneTargetCarCount: 3, gridRows: BOARD_ROWS,
-    hintText: 'Two lanes now. Hit the car closest to the red line first!', goals: total(14) },
+    hintText: 'Two lanes now. Hit the car closest to the red line first!', goals: total(14),
+    // 2026-12-12 (onboarding research, 12 games: the first levels cannot be lost; Candy Crush's hand at the
+    // critical moment): careless play lost ~7%. Now the car stops on the line and the hand points at
+    // the bomb for it, so the lesson (closest car first) is shown, never punished.
+    safetyNet: true },
 
   // L3 "Three lanes": NEW: a third lane (2026-10-22, owner: until L7 "you need to do no thinking,
   // just drag the bombs with 2 available options"). Three columns, so choosing a bomb is a choice.

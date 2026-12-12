@@ -143,6 +143,21 @@ export function resolveBreach(cars, maxRow) {
   return { breached: cars.filter(c => c.row > maxRow).sort((a, b) => b.row - a.row) };
 }
 
+/**
+ * SAFETY NET (first lessons only, level flag `safetyNet`): a car that moved past the line stops ON
+ * the line instead, and every car behind it queues one row further back (nobody passes, nobody moves
+ * backwards). Call after the traffic move, before resolveBreach. `cars` sorted FRONT-FIRST.
+ * Returns true when a car was held (the renderer then shows the bomb for that lane).
+ */
+export function holdAtLine(cars, maxRow) {
+  let cap = maxRow, held = false;
+  for (const car of cars) {
+    if (car.row > cap) { if (car.row > maxRow) held = true; car.row = cap; }
+    cap = car.row - 1;
+  }
+  return held;
+}
+
 // ── Traffic lights ───────────────────────────────────────────────────────────
 // A level may put a light over a lane: { lane, green, red, phase }. The light runs on TRAFFIC
 // MOVES (a shot that moves traffic; a frozen shot is not a move): `green` moves where the lane

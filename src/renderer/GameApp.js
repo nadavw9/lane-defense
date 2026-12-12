@@ -859,6 +859,7 @@ async function main() {
     gs.firstColors = cfg.firstColors ?? null;
     gs.convoy = cfg.convoy ?? null;
     gs.lights = cfg.lights ?? null;                    // traffic lights (TrafficRules.laneHeld)
+    gs.safetyNet = !!cfg.safetyNet;                    // L1-2: cars stop on the line (TrafficRules.holdAtLine)
     trafficLights.setLights(gs.lights);
     gs.streakEnabled = streakEnabledFor(cfg);           // V2 Hot Streak
     gs.swapEnabled = swapEnabledFor(cfg);               // CAR SWAP (swap.js), one per turn
@@ -2531,6 +2532,19 @@ async function main() {
   // car reached the last two rows (see GameLoop._checkNearMiss re-arm gate). Dread,
   // NOT impact — timeScale 0.35 (gentler than the 0.3 combo bullet-time), the low
   // heartbeat double-thump, and a red edge pulse that throbs in sync.
+  // SAFETY NET (L1-2, GameLoop._advanceGrid): a car stopped on the line instead of ending the level.
+  // The hand drags the bomb that matches THAT car onto its lane (no matching top on offer: no hand,
+  // never point at a wrong bomb), plus the danger heartbeat so the moment reads as "this one first".
+  gameLoop._onSafetyHold = (lane) => {
+    const front = gs.lanes[lane]?.frontCar();
+    const colFor = () => gs.columns.slice(0, gs.activeColCount).findIndex(c => c.top()?.color === front?.color);
+    if (!front || colFor() < 0) return;
+    if (!ftueOverlay) ftueOverlay = new FTUEOverlay(app.stage, APP_W, APP_H, { id: levelManager.levelNumber, laneCount: gs.activeLaneCount });
+    ftueOverlay.showHoldHand(() => Math.max(0, colFor()), lane);
+    comboFX.triggerNearMiss();
+    audio.play('heartbeat');
+    haptics.medium();
+  };
   gameLoop._onNearMiss = () => {
     gs.timeScale       = 0.35;
     gs.slowMoRemaining = 0.5;

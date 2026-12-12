@@ -35,7 +35,7 @@ import { CAR_TYPES, carHpFor } from '../director/CarTypes.js';
 import { openingRowsForLevel, clampInitialCarsToDepth, streakEnabledFor, BENCH_FROM_LEVEL } from '../game/LevelManager.js';
 import { swapEnabledFor, bestSwapForShot, swapFor, swapOptions, swapCars as swapCarsRule } from '../game/swap.js';
 import { mergeEnabledFor, mergeInto, mergePlanFor } from '../game/mergeBomb.js';
-import { canTarget, advanceLaneCars, flipChameleons, healMenders, causesSurge, surgeOtherLanes, nextStreak, laneHeld, pushTrafficBack, rescueRowsBack, resolveBreach, wavesFor,
+import { canTarget, advanceLaneCars, flipChameleons, healMenders, causesSurge, surgeOtherLanes, nextStreak, laneHeld, pushTrafficBack, rescueRowsBack, resolveBreach, holdAtLine, wavesFor,
          revealStagedCars, stepSize, freeSpawnRow, placeArrival } from '../director/TrafficRules.js';
 import { shotPoints, nextChain, POINTS } from '../game/score.js';
 
@@ -187,6 +187,7 @@ export class SimulationRunner {
       swapPolicy:         levelConfig.swapPolicy ?? 'shot',                // probes only: 'never' = double bombs but no swaps
       convoy:             levelConfig.convoy             ?? null,   // motorbike-only lanes
       firstColors:        levelConfig.firstColors        ?? null,   // L1 scripted opening colours (CarDirector.setColorScript)
+      safetyNet:          !!levelConfig.safetyNet,                   // L1-2: cars stop on the line (TrafficRules.holdAtLine)
       spawnScript:        levelConfig.spawnScript        ?? null,   // INFRA-C staged waves
       shooterColorWeights: levelConfig.shooterColorWeights ?? null, // §3c L10 v2 supply bias
       // V2 (TrafficRules): special-car trait table and Hot Streak. streak null →
@@ -449,6 +450,8 @@ export class SimulationRunner {
         surgeOtherLanes(discreteLanes.map(l => l.cars), surgeFrom, STEP);
         surgeFrom = null;
       }
+      // Safety net (L1-2): the same TrafficRules.holdAtLine the live GameLoop runs, before the breach.
+      if (this._cfg.safetyNet) for (const lane of discreteLanes) holdAtLine(lane.cars, BREACH_ROW - 1);
       // Breach — the same TrafficRules.resolveBreach the live GameLoop runs.
       for (const lane of discreteLanes) {
         const { breached } = resolveBreach(lane.cars, BREACH_ROW - 1);
@@ -836,6 +839,7 @@ export class SimulationRunner {
       shooterColorWeights: cfg.shooterColorWeights ?? null,
       traits: cfg.traits ?? null,
       lights: cfg.lights ?? null, convoy: cfg.convoy ?? null, firstColors: cfg.firstColors ?? null,
+      safetyNet: !!cfg.safetyNet,
       firstBombs: cfg.firstBombs ?? null, merge: cfg.merge,
       streak: typeof cfg.streak === 'boolean' ? cfg.streak : null,
       ...opts,

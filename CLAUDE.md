@@ -31,7 +31,8 @@ two + a FREEZE (`STREAK_TIERS`, `streakStep`, `giftLine`). Never a store item (B
   FTUEOverlay OBJECT existed, and `_makeFTUEOverlay` builds one on every 3-lane level, so every COMBO toast
   (POWER SHOT!, SUPERCHARGED!, COLOR BOMB!, FROZEN!, multi-kills) was silently dropped on every level since
   the 3-lane redesign. Now `ftueOverlay?.isShowing()` (`tests/ftue-overlay-showing.test.js`). The same
-  `!!ftueOverlay` still sets `dragDrop.uiOverlayActive` (lane hover tint) — left as is, flagged to the owner.
+  `!!ftueOverlay` had also turned the drag lane tint off on every level (`dragDrop.uiOverlayActive`); the
+  owner asked it back (green over a match, red over a wrong lane): same `isShowing()`, QA `scripts/_t-drag-tint.mjs`.
 - Tests `tests/win-streak.test.js`, `tests/booster-unlocks.test.js`; real-tap QA `scripts/_streak-gift-qa.mjs`
   (cards 0..3, gift in the tray + tag after the card, win fill before achievements, RETRY break),
   `_t-gifttag.mjs`, `_t-frozen-tag.mjs` (COLOR BOMB! shows; control with the old line: hidden),

@@ -2965,8 +2965,9 @@ async function main() {
     benchRenderer.update();
 
     // Disable lane hover tints while any tutorial / combo / achievement overlay
-    // is on screen so the colored lane flash doesn't bleed through the UI.
-    dragDrop.uiOverlayActive = !!(ftueOverlay || popupQueue.hasActive());
+    // is on screen so the colored lane flash doesn't bleed through the UI. isShowing(), never the object:
+    // one exists on every 3-lane level, which turned the tint off everywhere (owner asked it back, 14 Dec 2026).
+    dragDrop.uiOverlayActive = !!(ftueOverlay?.isShowing() || popupQueue.hasActive());
 
     dragDrop.update(dt);
 

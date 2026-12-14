@@ -11,6 +11,33 @@ An approved 3-workstream master plan is in progress (WS1 testing DONE → WS2 UI
 Route mechanical spec-execution to cheaper models; reserve Fable/Opus for design judgment
 (playbook §2).
 
+### WIN-STREAK GIFT = BIG BOMBS IN THE TRAY (2026-12-14, branch `feat/win-streak-gift`)
+
+Owner: "go with your recommendation" after a 14-game study (DownloadsTraffic-Bomb-Win-Streak-Research-2026-12-14;
+Royal Match butler's gift, Toon Blast, Gardenscapes: the gift is ON THE BOARD at level start, 3 steps, a
+loss resets). `src/game/winStreak.js`: 1 win = the next level starts with one big bomb ready, 2 = two, 3+ =
+two + a FREEZE (`STREAK_TIERS`, `streakStep`, `giftLine`). Never a store item (BOMB / COLOR SWAP are sold).
+`giftBigBombs(columns, n, lanes, k)` turns the TOP bomb of up to k active columns into a big bomb
+(`mergeInto`), front-car colour matches first; GameLoop `giftBigBombs(n)`, the sim's `startBigBombs` (+1.8 /
++5.0 points avg over 20 levels: bands hold). Live from `WIN_STREAK_FROM = 7` (was 30), big bombs only from
+`MERGE_FROM`; never on the daily. A final loss or quitting resets; CONTINUE keeps it.
+- Screens share `src/screens/StreakBar.js` (3 nodes, gold ring on the step that pays, `fillTo`, `shatter`):
+  pre-level card (bar + one line), win screen (fills 1.1 s after open; the achievements card waits until
+  2.2 s, `WinScreen.hasStreakBar`), continue panel ("Continue to keep your win streak gift!"; RETRY / Give up
+  play a "WIN STREAK LOST" break first).
+- In the level: the gifted bombs punch and a "WIN STREAK GIFT!" tag pops once the board is in view: it
+  waits for any level-start card, the loop pause and the spotlight (`celebrate` in `_startLevel`).
+- **Bug found on the way (fixed):** GameApp told PopupQueue "a lesson is on screen" whenever an
+  FTUEOverlay OBJECT existed, and `_makeFTUEOverlay` builds one on every 3-lane level, so every COMBO toast
+  (POWER SHOT!, SUPERCHARGED!, COLOR BOMB!, FROZEN!, multi-kills) was silently dropped on every level since
+  the 3-lane redesign. Now `ftueOverlay?.isShowing()` (`tests/ftue-overlay-showing.test.js`). The same
+  `!!ftueOverlay` had also turned the drag lane tint off on every level (`dragDrop.uiOverlayActive`); the
+  owner asked it back (green over a match, red over a wrong lane): same `isShowing()`, QA `scripts/_t-drag-tint.mjs`.
+- Tests `tests/win-streak.test.js`, `tests/booster-unlocks.test.js`; real-tap QA `scripts/_streak-gift-qa.mjs`
+  (cards 0..3, gift in the tray + tag after the card, win fill before achievements, RETRY break),
+  `_t-gifttag.mjs`, `_t-frozen-tag.mjs` (COLOR BOMB! shows; control with the old line: hidden),
+  `_t-card-sizes.mjs` (tallest card, L10, two phone sizes).
+
 ### HOW TO PLAY = THE MOVING CARDS (2026-12-14, branch `feat/howto-demos`)
 
 Owner: "yes" to replacing the static How-to-play slides with the moving first-time cards, only for
@@ -326,7 +353,7 @@ L41 plated · L43 convoy · L46 mender · L48 orange · L51 chameleon · L53 pur
 L10-26 66-78 (`tools/bands.mjs`). No level has 4 lanes. `ProgressManager` INTRO_LEVEL (save
 migration) must follow the vehicle schedule.
 `src/game/boosterUnlocks.js` is the ONE booster schedule (BOMB L1, FREEZE L8, COLOR SWAP L21, rainbow
-L33; `OFFERS_FROM = 6`: nothing offered for an ad before L6; `WIN_STREAK_FROM = 30`). No SUPER HARD before
+L33; `OFFERS_FROM = 6`: nothing offered for an ad before L6; `WIN_STREAK_FROM = 7` since 2026-12-14, was 30). No SUPER HARD before
 L50 (`levelDifficulty`). Interstitials from L14 (`adPolicy`). Title: MAP from the start, DAILY L8,
 TROPHIES L15, CHALLENGE L20, STATS L25 (`TitleScreen.TITLE_UNLOCK`, NEW tag until tapped). No coin
 counter during play (HUDRenderer). Vehicle cards (`CarTypeIntroCard`, the shrink ladder side by side)

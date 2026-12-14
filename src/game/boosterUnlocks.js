@@ -12,7 +12,8 @@
 //   RAINBOW      L22  the earned rainbow bomb (3 multi-kill shots) starts here (was L33; moved
 //                     up with the car swap, 2026-11-29: double bombs make multi-kills common)
 // Nothing is offered for an ad before OFFERS_FROM (leaders unlock boosters at L6-8), and the
-// win-streak gift waits for WIN_STREAK_FROM (Royal Match's starts at L32).
+// win-streak gift waits for WIN_STREAK_FROM: L7, the level after the big bomb is taught (owner pick
+// 14 Dec 2026; was L30. Royal Match starts at L32, Toon Blast L25; the gift is big bombs, see winStreak.js).
 //
 // "Reached" is the furthest the player has got: max(level being played, unlockedLevel).
 // Replaying L3 after reaching L20 has every booster. The daily challenge is not a
@@ -21,7 +22,7 @@
 export const BOOSTER_UNLOCK_LEVEL = Object.freeze({ bombs: 1, freeze: 8, colorChange: 21 });
 export const RAINBOW_FROM = 22;
 export const OFFERS_FROM = 6;                      // first level a booster may be offered
-export const WIN_STREAK_FROM = 30;                 // first level the win streak shows and pays
+export const WIN_STREAK_FROM = 7;                  // first level the win streak shows and pays
 export const UNLOCK_GIFT = 3;                       // free boosters on arrival
 export const BOOSTER_KEYS = Object.freeze(['colorChange', 'freeze', 'bombs']);
 

@@ -15,6 +15,8 @@ import { panel, ribbon, button, titleText, bodyText, backdrop, GOLD } from '../r
 import { INK, WHITE } from '../renderer/ToyStyle.js';
 import { RESCUE_COIN_COST } from '../director/DirectorConfig.js';
 import { breachLine } from './breachLine.js';
+import { StreakBar, STREAK_BAR_H } from './StreakBar.js';
+import { streakStep } from '../game/winStreak.js';
 
 const FLASH_DURATION = 0.45;   // seconds for the red screen flash
 
@@ -52,6 +54,10 @@ export class RescueOverlay {
 
   // Call every render frame from the GameApp render ticker.
   update(dt) {
+    if (this._lossBar) {
+      if (this._lossWait != null && (this._lossWait -= dt) <= 0) { this._lossWait = null; this._lossBar.shatter(this._lossDone); }
+      this._lossBar.update(dt);
+    }
     if (this._panelBuilt) {
       this._t = (this._t ?? 0) + dt;
       if (this._pulse && !this._pulse.destroyed) this._pulse.scale.set(1 + 0.04 * Math.sin(this._t * 4.5));
@@ -129,8 +135,8 @@ export class RescueOverlay {
       const ws = bodyText(n === 1 ? 'Continue: it is your LAST race heart!' : `Continue to keep your race heart (${n} left)`, 14, 0xFF7A7A, { outline: false });
       ws.x = PW / 2; ws.y = 234;
       card.addChild(ws);
-    } else if (this._winStreak >= 2) {
-      const ws = bodyText(`Continue to keep your ${this._winStreak}-win streak`, 14, 0xFFB15C, { outline: false });
+    } else if (this._winStreak >= 1) {
+      const ws = bodyText('Continue to keep your win streak gift!', 14, 0xFFB15C, { outline: false });
       ws.x = PW / 2; ws.y = 234;
       card.addChild(ws);
     }
@@ -153,7 +159,7 @@ export class RescueOverlay {
     }
 
     // RETRY — free, immediate full restart of the current level (no ad).
-    const retry = button('RETRY', { variant: 'blue', w: 200, h: 58, size: 24, onTap: () => this._onRetry?.() });
+    const retry = button('RETRY', { variant: 'blue', w: 200, h: 58, size: 24, onTap: () => this._loseStreak(() => this._onRetry?.()) });
     retry.x = PW / 2; retry.y = 372 + dy;
     card.addChild(retry);
 
@@ -161,10 +167,33 @@ export class RescueOverlay {
     const give = bodyText('Give up', 15, 0xC9A3C0, { outline: false });
     give.x = PW / 2; give.y = 430 + dy;
     give.eventMode = 'static'; give.cursor = 'pointer';
-    give.on('pointerup', () => this._onLevelSelect?.());
+    give.on('pointerup', () => this._loseStreak(() => this._onLevelSelect?.()));
     card.addChild(give);
     const ul = new Graphics();
     ul.rect(PW / 2 - give.width / 2, 440 + dy, give.width, 1.5).fill({ color: 0xC9A3C0, alpha: 0.6 });
     card.addChild(ul);
   }
+
+  // RETRY / Give up with a live win streak (winStreak.js): the streak bar shows over the panel and
+  // breaks apart (~1.1 s), then the choice goes through. A race level keeps its own heart line and
+  // goes straight on. A second tap while it plays does nothing.
+  _loseStreak(go) {
+    if (this._lossBar) return;
+    if (!(this._winStreak >= 1) || this._raceHearts > 0) { go(); return; }
+    const W = 300;
+    const dim = new Graphics().rect(0, 0, this._appW, this._appH).fill({ color: 0x000000, alpha: 0.7 });
+    dim.eventMode = 'static';   // swallow taps on the panel underneath
+    this._container.addChild(dim);
+    const PWl = W + 28, PHl = STREAK_BAR_H + 36;
+    const back = panel(PWl, PHl);
+    back.x = (this._appW - PWl) / 2; back.y = this._appH / 2 - PHl / 2;
+    this._container.addChild(back);
+    const bar = new StreakBar(W, streakStep(this._winStreak), { title: 'WIN STREAK LOST' });
+    bar.container.x = (this._appW - W) / 2; bar.container.y = this._appH / 2 - STREAK_BAR_H / 2;
+    this._container.addChild(bar.container);
+    this._lossBar = bar;
+    this._lossWait = 0.35;
+    this._lossDone = go;
+  }
+
 }

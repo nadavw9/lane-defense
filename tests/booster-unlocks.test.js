@@ -1,7 +1,7 @@
 // Booster pacing (2026-10-18, re-spaced after the top-games research): BOMB at L1, FREEZE at
 // L8, COLOR SWAP at L21, the rainbow bomb from L22 (L33 until the car swap, 2026-11-29). A booster is live on its arrival level
 // (taught there, with free ones) and offered before levels only AFTER it, and never before
-// OFFERS_FROM (L6). The win streak waits for L30. Locked boosters are never earned in play.
+// OFFERS_FROM (L6). The win streak starts at L7 (owner pick 14 Dec 2026; was L30). Locked boosters are never earned in play.
 import { describe, it, expect, vi } from 'vitest';
 import {
   BOOSTER_UNLOCK_LEVEL, RAINBOW_FROM, OFFERS_FROM, WIN_STREAK_FROM, boosterUnlocked, boosterOffered,
@@ -25,7 +25,7 @@ describe('schedule', () => {
     expect(BOOSTER_UNLOCK_LEVEL).toEqual({ bombs: 1, freeze: 8, colorChange: 21 });
     expect(RAINBOW_FROM).toBe(22);
     expect(OFFERS_FROM).toBe(6);
-    expect(WIN_STREAK_FROM).toBe(30);
+    expect(WIN_STREAK_FROM).toBe(7);
   });
   it('level 1 has only the bomb, and nothing is offered before it', () => {
     expect(unlocksFor(1, 1)).toEqual({ bombs: true, freeze: false, colorChange: false, rainbow: false });
@@ -36,9 +36,9 @@ describe('schedule', () => {
     expect(boosterOffered('bombs', 6, 6)).toBe(true);
     expect(boosterOffered('freeze', 6, 6)).toBe(false);
   });
-  it('the win streak shows and pays from L30', () => {
-    expect(winStreakOn(29, 29)).toBe(false);
-    expect(winStreakOn(30, 30)).toBe(true);
+  it('the win streak shows and pays from L7, the level after the big bomb is taught', () => {
+    expect(winStreakOn(6, 6)).toBe(false);
+    expect(winStreakOn(7, 7)).toBe(true);
     expect(winStreakOn(5, 40)).toBe(true);
   });
   it('FREEZE is live on L8 but offered only from L9', () => {

@@ -99,6 +99,18 @@ export class FTUEOverlay {
   // Hide/show the whole overlay (used to clear FTUE hints behind end-screens).
   setVisible(v) { this._container.visible = v; }
 
+  // True only while a hint, hand, label or tip is actually drawn. The overlay object lives for the
+  // whole level on every 3-lane level, so its mere existence is not "a lesson is on screen": using it
+  // that way muted every COMBO toast (POWER SHOT!, FROZEN!, multi-kills...) on every level (14 Dec 2026).
+  isShowing() {
+    if (!this._container.visible) return false;
+    return !!(this._hintVisible
+      || (this._handDemo && !this._handDemo.done)
+      || this._areaLabels?.visible
+      || this._hudHints?.visible
+      || this._comboHint);
+  }
+
   // Call after the first deploy.
   onFirstDeploy() {
     // Dismiss arrow hint on L1.

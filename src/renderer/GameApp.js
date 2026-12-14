@@ -1652,7 +1652,7 @@ async function main() {
         if (howToPlayOverlay) return;
         howToPlayOverlay?.destroy();   // never orphan a live one (see showTitle)
         howToPlayOverlay = new HowToPlayOverlay(app.stage, APP_W, APP_H, {
-          ticker: app.ticker,
+          ticker: app.ticker, level: _howToLevel(),
           onClose: _closers.howToPlay = () => { howToPlayOverlay?.destroy(); howToPlayOverlay = null; },
         });
       },
@@ -1724,12 +1724,20 @@ async function main() {
     });
   }
 
+  // HOW TO PLAY lists what the player has reached (howToTopics): the level in play, else the highest
+  // level WON (unlockedLevel is the next one, whose new thing its own start card shows first).
+  function _howToLevel() {
+    const won = Math.max(1, (progress.unlockedLevel ?? 1) - 1);
+    const lv = levelManager?.levelNumber;
+    return typeof lv === 'number' && (gs && !titleScreen) ? Math.max(won, lv) : won;
+  }
+
   function showHowToPlay() {
     if (howToPlayOverlay) return;
     const { restore } = _openGoalOverlay();
     howToPlayOverlay?.destroy();   // never orphan a live one (see showTitle)
     howToPlayOverlay = new HowToPlayOverlay(app.stage, APP_W, APP_H, {
-      ticker: app.ticker,
+      ticker: app.ticker, level: _howToLevel(),
       onClose: _closers.howToPlay = () => { howToPlayOverlay?.destroy(); howToPlayOverlay = null; restore(); },
     });
   }
@@ -1768,7 +1776,7 @@ async function main() {
         pauseScreen = null;
         howToPlayOverlay?.destroy();   // never orphan a live one (see showTitle)
         howToPlayOverlay = new HowToPlayOverlay(app.stage, APP_W, APP_H, {
-          ticker: app.ticker,
+          ticker: app.ticker, level: _howToLevel(),
           onClose: _closers.howToPlay = () => { howToPlayOverlay?.destroy(); howToPlayOverlay = null; showPause(); },
         });
       },
@@ -3034,6 +3042,7 @@ async function main() {
       cleanAll:     () => { _dbgCleanAll(); },
       showAchievements: () => { showAchievements(() => { achievementsScreen?.destroy(); achievementsScreen = null; showTitle(); }); },
       showHowToPlay: () => { showHowToPlay(); },
+      howTo: () => howToPlayOverlay ? { index: howToPlayOverlay.index, count: howToPlayOverlay.count, key: howToPlayOverlay.topicKey } : null,   // QA: which page HOW TO PLAY shows
       showHpGuide:  () => { showHpGuide(); },
       showCarManual: () => { showCarManual(false); },
       showCarIntro: (t) => { _triggerCarTypeIntro(t); },

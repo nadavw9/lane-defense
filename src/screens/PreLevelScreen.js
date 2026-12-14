@@ -17,6 +17,8 @@ import { INK, WHITE } from '../renderer/ToyStyle.js';
 import { traitInfo, traitSpritePath } from '../renderer/traitIcons.js';
 import { levelDifficulty } from '../game/LevelManager.js';
 import { goalSentence } from './goalText.js';
+import { StreakBar, STREAK_BAR_H } from './StreakBar.js';
+import { giftLine } from '../game/winStreak.js';
 
 const _B = import.meta.env.BASE_URL;
 const BOOSTERS = [
@@ -130,7 +132,7 @@ export class PreLevelScreen {
 
     const streak = this._streak;
     const boosters = this._boosters;
-    const PW = 344, PH = 498 + (intro ? 100 : 0) + (streak ? 62 : 0) + (tierPill ? 36 : 0) - (boosters.length ? 0 : 136);
+    const PW = 344, PH = 498 + (intro ? 100 : 0) + (streak ? STREAK_BAR_H + 52 : 0) + (tierPill ? 36 : 0) - (boosters.length ? 0 : 136);
     const card = new Container();
     card.x = w / 2; card.y = h / 2 + 10;
     card.pivot.set(PW / 2, PH / 2);
@@ -196,39 +198,19 @@ export class PreLevelScreen {
     }
     y += 38;
 
-    // Win streak: what the run of wins is worth on this level, or how close the first gift is.
+    // Win streak (winStreak.js, 2026-12-14): three steps of big bombs, the one that pays now ringed,
+    // and one line on what this level starts with (or how to earn the first gift).
     if (streak) {
-      const sw = PW - 48, sh = 50, sx = 24;
-      const live = !!streak.gift;
-      // PremiumUI capsule: a hot ember face with the gold rim when the streak pays, quiet indigo otherwise.
-      const bar = pill(sw, sh, live ? { face: 0xC2491C } : { face: 0x3A3580, rim: false });
-      bar.x = sx + sw / 2; bar.y = y + sh / 2;
-      card.addChild(bar);
-      const fire = uiIcon('fire', 34, '🔥', live ? {} : { tint: 0x8A84C8 });
-      fire.x = sx + 30; fire.y = y + sh / 2;
-      card.addChild(fire);
-      if (live) {
-        const t = titleText(`WIN STREAK ×${streak.count}`, 18, GOLD);
-        t.anchor.set(0, 0.5); t.x = sx + 54; t.y = y + sh / 2;
-        card.addChild(t);
-        // The free boosters this streak brings, right-aligned, each with a small FREE tag.
-        const keys = [['freeze', 'freeze'], ['colorChange', 'colorchange']].filter(([k]) => streak.gift[k] > 0);
-        keys.forEach(([, icon], i) => {
-          const cx = sx + sw - 26 - i * 42;
-          const ic = boosterIcon(icon, 32, '?');
-          ic.x = cx; ic.y = y + sh / 2 - 2;
-          card.addChild(ic);
-          const ft = premiumTag('FREE', { color: GREEN, size: 9 });
-          ft.x = cx; ft.y = y + sh - 5;
-          card.addChild(ft);
-        });
-      } else {
-        const need = streak.toNext;
-        const t = bodyText(streak.count > 0 ? `Win ${need} more for a free FREEZE` : `Win ${need} in a row for a free FREEZE`, 14, 0xD8D3FF, { outline: false, weight: '700' });
-        t.anchor.set(0, 0.5); t.x = sx + 54; t.y = y + sh / 2;
-        card.addChild(t);
-      }
-      y += sh + 12;
+      const sb = new StreakBar(PW - 48, streak.step ?? 0);
+      sb.container.x = 24; sb.container.y = y;
+      card.addChild(sb.container);
+      this._streakBar = sb;
+      const live = (streak.gift?.bigBombs ?? 0) > 0;
+      // Up to two lines, centred in the room under the step labels.
+      const line = bodyText(giftLine(streak.gift), 14, live ? 0xFFB15C : 0xD8D3FF, { outline: false, weight: '700', wrap: PW - 56 });
+      line.x = PW / 2; line.y = y + STREAK_BAR_H + 22;
+      card.addChild(line);
+      y += STREAK_BAR_H + 52;
     }
 
     // New this level — the car (or boss) itself, and one line on its rule.

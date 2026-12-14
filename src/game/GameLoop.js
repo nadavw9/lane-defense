@@ -10,6 +10,7 @@ import { CAR_TYPES, carHpFor } from '../director/CarTypes.js';
 import { Shooter } from '../models/Shooter.js';
 import { shotPoints, nextChain, POINTS } from './score.js';
 import { canSwap, swapCars as swapCarsRule } from './swap.js';
+import { giftBigBombs } from './winStreak.js';
 import { canTarget, advanceLaneCars, flipChameleons, healMenders, causesSurge, surgeOtherLanes, nextStreak, STREAK_TO_CHARGE, laneHeld, resolveBreach, holdAtLine,
          revealStagedCars, stepSize, freeSpawnRow, placeArrival } from '../director/TrafficRules.js';
 
@@ -526,6 +527,14 @@ export class GameLoop {
     this._sDir.fillColumns(gs.activeCols, gs.asDirectorState(), gs.phaseMan.getParams());
   }
 
+
+  // Win-streak gift (winStreak.js, 2026-12-14): after restart(), turn the top bomb of up to n columns
+  // into a big bomb, ready on the first move. Returns the columns changed (for the arrival pop).
+  giftBigBombs(n) {
+    const gs = this._gs;
+    if (!(n > 0)) return [];
+    return giftBigBombs(gs.columns, gs.activeColCount, gs.lanes.slice(0, gs.activeLaneCount), n);
+  }
 
   // ── Private ────────────────────────────────────────────────────────────────
 

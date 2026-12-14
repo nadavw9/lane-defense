@@ -35,6 +35,7 @@ import { CAR_TYPES, carHpFor } from '../director/CarTypes.js';
 import { openingRowsForLevel, clampInitialCarsToDepth, streakEnabledFor, BENCH_FROM_LEVEL } from '../game/LevelManager.js';
 import { swapEnabledFor, bestSwapForShot, swapFor, swapOptions, swapCars as swapCarsRule } from '../game/swap.js';
 import { mergeEnabledFor, mergeInto, mergePlanFor } from '../game/mergeBomb.js';
+import { giftBigBombs } from '../game/winStreak.js';
 import { canTarget, advanceLaneCars, flipChameleons, healMenders, causesSurge, surgeOtherLanes, nextStreak, laneHeld, pushTrafficBack, rescueRowsBack, resolveBreach, holdAtLine, wavesFor,
          revealStagedCars, stepSize, freeSpawnRow, placeArrival } from '../director/TrafficRules.js';
 import { shotPoints, nextChain, POINTS } from '../game/score.js';
@@ -187,7 +188,8 @@ export class SimulationRunner {
       swapPolicy:         levelConfig.swapPolicy ?? 'shot',                // probes only: 'never' = double bombs but no swaps
       convoy:             levelConfig.convoy             ?? null,   // motorbike-only lanes
       firstColors:        levelConfig.firstColors        ?? null,   // L1 scripted opening colours (CarDirector.setColorScript)
-      safetyNet:          !!levelConfig.safetyNet,                   // L1-2: cars stop on the line (TrafficRules.holdAtLine)
+      safetyNet:          !!levelConfig.safetyNet,
+      startBigBombs:      levelConfig.startBigBombs      ?? 0,      // win-streak gift (winStreak.js): big bombs ready at the start                   // L1-2: cars stop on the line (TrafficRules.holdAtLine)
       spawnScript:        levelConfig.spawnScript        ?? null,   // INFRA-C staged waves
       shooterColorWeights: levelConfig.shooterColorWeights ?? null, // §3c L10 v2 supply bias
       // V2 (TrafficRules): special-car trait table and Hot Streak. streak null →
@@ -387,6 +389,7 @@ export class SimulationRunner {
     const initState  = this._buildState(lanes, columns, colors, 0, phaseMan);
     const initParams = phaseMan.getParams();
     shooterDir.fillColumns(columns, initState, initParams);
+    if (this._cfg.startBigBombs > 0) giftBigBombs(columns, columns.length, lanes, this._cfg.startBigBombs);
 
     // ── Main loop — TURN-BASED, NO CLOCK ─────────────────────────────────────
     // Mirrors the shipped game: cars move ONLY on a correct shot, spawns happen

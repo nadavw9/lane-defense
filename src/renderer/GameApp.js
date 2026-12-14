@@ -44,7 +44,7 @@ import { GameLoop }        from '../game/GameLoop.js';
 import { CombatResolver }  from '../game/CombatResolver.js';
 import { LevelManager, LEVEL_COUNT, openingRowsForLevel, clampInitialCarsToDepth, streakEnabledFor, BENCH_FROM_LEVEL } from '../game/LevelManager.js';
 import { swapEnabledFor, swapOptions } from '../game/swap.js';
-import { mergeEnabledFor, canMerge } from '../game/mergeBomb.js';
+import { mergeEnabledFor, canMerge, MERGE_FROM } from '../game/mergeBomb.js';
 import { BoosterState }    from '../game/BoosterState.js';
 import { ProgressManager } from '../game/ProgressManager.js';
 import { applyDda }         from '../game/dda.js';
@@ -76,7 +76,7 @@ import { FTUEOverlay, FeatureBanners } from '../screens/FTUEOverlay.js';
 import { OnboardingHints }    from '../screens/OnboardingHints.js';
 import { GuideCard }           from '../screens/GuideCard.js';
 import { tourSteps, stepsFor } from '../screens/guideContent.js';
-import { streakGift, winsToNextTier, addBundles } from '../game/winStreak.js';
+import { streakGift, winsToNextTier, addBundles, streakStep } from '../game/winStreak.js';
 import { StepRuler } from './StepRuler.js';
 import { DemoCard, hasDemo } from '../screens/DemoCard.js';
 import { TrafficLights } from './TrafficLights.js';
@@ -444,6 +444,8 @@ async function main() {
   const boosterState = new BoosterState();
   // Pending booster bundle from the pre-level "Power Up?" screen, consumed by _startLevel.
   let _pendingBoosterGrant = null;
+  let _pendingBigBombs = 0;        // win-streak gift: big bombs placed in the tray at level start
+  let streakGiftTimer = null;      // the gift's arrival pop, after the splash
   let preLevelScreen = null;   // active "Power Up?" screen
   let colorPicker    = null;   // active COLOR CHANGE color picker
   // §3e transient (session-only, not persisted): a win that CHANGED a building's
@@ -692,6 +694,7 @@ async function main() {
     guideCard = null;
     gc?.destroy();
     clearTimeout(levelStartCardsTimer); levelStartCardsTimer = null;
+    clearTimeout(streakGiftTimer); streakGiftTimer = null;
     _clearModalQueue();
     onboardingHints.destroy();
   }
@@ -1093,6 +1096,32 @@ async function main() {
     gameLoop.restart();
     gs.unlocks = levelUnlocks;   // in-play earns read this (GameLoop): no booster before it arrives
 
+    // Win-streak gift (winStreak.js): big bombs ready in the tray from the first move. They are placed
+    // now (under the splash) and celebrated once the splash clears: each gifted bomb punches, with a tag.
+    {
+      const big = _pendingBigBombs;
+      _pendingBigBombs = 0;
+      clearTimeout(streakGiftTimer); streakGiftTimer = null;
+      const cols = big > 0 && !currentLevelIsDaily ? gameLoop.giftBigBombs(big) : [];
+      if (cols.length) {
+        // Celebrated once the board is really in view: a level-start card (new goal, new car...)
+        // pauses the loop, and a tag fired under it is never seen. Wait for it to close.
+        const celebrate = () => {
+          streakGiftTimer = null;
+          if (gs.isOver) return;
+          if (_modalActive || _modalQueue.length || gameLoop.paused || tutOrch?.isAnyActive()) {
+            streakGiftTimer = setTimeout(celebrate, 300);
+            return;
+          }
+          cols.forEach(c => gameRenderer3D.triggerDeployPunch(c));
+          popupQueue.enqueue(PRIORITY.COMBO, (w) => _buildFlashText(w, 'WIN STREAK GIFT!', 0xFFB15C), 1.6);
+          audio.play('pip_fill', { index: 2 });
+          haptics.light?.();
+        };
+        streakGiftTimer = setTimeout(celebrate, 1800);   // after the splash, once any level-start card has queued
+      }
+    }
+
     let carIntroThisLevel = false;
     // Level-start car-type intros (Bug A): every type this level can spawn that
     // the player has never been introduced to gets its card now — nothing fires
@@ -1357,9 +1386,15 @@ async function main() {
     // The win streak shows and pays from WIN_STREAK_FROM (boosterUnlocks).
     const streakOn = typeof levelId === 'number' && winStreakOn(levelId, reached);
     const streak = streakOn ? progress.winStreak : 0;
-    const streakBundle = streakOn ? filterOffered(streakGift(streak), levelId, reached) : null;
+    // The gift: big bombs (once the merge is taught, MERGE_FROM) and, from the third win, a FREEZE
+    // (only where FREEZE is offered). streakBundle is what the card shows.
+    const gift = streakOn ? streakGift(streak) : null;
+    const giftBoosters = gift ? filterOffered(gift, levelId, reached) : null;
+    const giftBig = gift && levelId >= MERGE_FROM ? gift.bigBombs : 0;
+    const streakBundle = gift ? { ...addBundles(giftBoosters, null), bigBombs: giftBig } : null;
     const start = (bundle) => {
-      _pendingBoosterGrant = addBundles(bundle, streakBundle);
+      _pendingBoosterGrant = addBundles(bundle, giftBoosters);
+      _pendingBigBombs = giftBig;
       preLevelScreen?.destroy();
       preLevelScreen = null;
       transition.fadeOut(0.25, () => {
@@ -1406,7 +1441,7 @@ async function main() {
       onClose: () => { preLevelScreen?.destroy(); preLevelScreen = null; if (!levelSelectScreen && !titleScreen) showLevelSelect(); },
       audio,
       freeBooster,
-      streak: streakOn ? { count: streak, gift: streakBundle, toNext: winsToNextTier(streak) } : null,
+      streak: streakOn ? { count: streak, step: streakStep(streak), gift: streakBundle, toNext: winsToNextTier(streak) } : null,
       offered,
       level: levelCfg,
       owned: progress.getInventory(),
@@ -1980,7 +2015,8 @@ async function main() {
     );
     // Achievements earned on the way wait for the end of the level, then show as a card.
     const shownWin = winScreen;
-    setTimeout(() => { if (winScreen === shownWin) _showPendingAchievements(); }, 1600);
+    // With the win-streak bar on the panel, wait for its fill (1.1 s + the pop) so the card never hides it.
+    setTimeout(() => { if (winScreen === shownWin) _showPendingAchievements(); }, shownWin?.hasStreakBar ? 2200 : 1600);
   }
   // The FINAL-loss moment, shared by every way a level can be failed: the
   // no-rescue lose screen AND declining the rescue offer (RETRY / Give up) —
@@ -2937,7 +2973,7 @@ async function main() {
     tickFloatingTexts(floatingTexts, dt);
 
     // ── Popup queue ────────────────────────────────────────────────────────
-    popupQueue.setTutorialActive(!!(ftueOverlay || tutOrch?.isAnyActive()));
+    popupQueue.setTutorialActive(!!(ftueOverlay?.isShowing() || tutOrch?.isAnyActive()));
     popupQueue.update(dt);
 
     // ── Breach beat → rescue flow ──────────────────────────────────────────

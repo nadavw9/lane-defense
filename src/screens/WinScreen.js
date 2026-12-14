@@ -16,6 +16,8 @@ import { LEVEL_COUNT } from '../game/LevelManager.js';
 import { panel as premiumPanel, ribbon, button as premiumButton, bodyText, titleText, well, pill as premiumPill } from '../renderer/PremiumUI.js';
 import { starsFor, starTargetsFor, scoreRow } from '../game/score.js';
 import { ConfettiSystem, CONFETTI_COLORS } from '../renderer/Confetti.js';
+import { StreakBar, STREAK_BAR_H } from './StreakBar.js';
+import { streakStep } from '../game/winStreak.js';
 export { ConfettiSystem } from '../renderer/Confetti.js';
 
 const _B = import.meta.env.BASE_URL;
@@ -121,8 +123,15 @@ export class WinScreen {
     this._container.destroy({ children: true });
   }
 
+  /** True when the panel shows the win-streak bar (GameApp holds the achievements card until it fills). */
+  get hasStreakBar() { return !!this._streakBar; }
+
   update(dt) {
     this._confetti?.update(dt);
+    if (this._streakBar) {
+      if (this._streakFillAt != null && (this._streakFillAt -= dt) <= 0) { this._streakFillAt = null; this._streakBar.fillTo(this._streakTo); }
+      this._streakBar.update(dt);
+    }
 
     // 5B: radial color burst — concentric rings expand from centre and fade (400ms).
     if (this._burstG && this._burstT < 0.4) {
@@ -294,10 +303,10 @@ export class WinScreen {
     // row with a visible gap (see button placement below). Shifted up 36px so
     // the button stays high on screen; the modal backdrop blocks input anyway.
     const panelW = 334;
-    const showStreak = (this._winStreak ?? 0) >= 2;   // a streak row once it is worth something
+    const showStreak = (this._winStreak ?? 0) >= 1;   // the gift bar from the first win (winStreak.js)
     const offerDouble = !!this._onDoubleCoins && (gs.coins ?? 0) > 0;   // the classic win-screen video: x2 coins
     const showRace = !!this._race;
-    const panelH = 512 + (showStreak ? 50 : 0) + (showRace ? 50 : 0) + (offerDouble ? 62 : 0);
+    const panelH = 512 + (showStreak ? STREAK_BAR_H + 8 : 0) + (showRace ? 50 : 0) + (offerDouble ? 62 : 0);
     const px = (w - panelW) / 2;
     const py = (h - panelH) / 2 - 36;
     const cx = w / 2;
@@ -366,9 +375,17 @@ export class WinScreen {
     y += ROW_H + ROW_GAP;
     const sr = scoreRow(gs.score ?? 0, gs.starTargets ?? null, stars);
     this._statRow(px + 22, y, panelW - 44, ROW_H, sr.label, sr.value, 0xffcc00, { name: 'star-filled', emoji: '★' });
+    // The win-streak gift bar: it shows the streak BEFORE this win, then fills to the new step (the
+    // next level's gift), once the stars have landed.
     if (showStreak) {
       y += ROW_H + ROW_GAP;
-      this._statRow(px + 22, y, panelW - 44, ROW_H, 'WIN STREAK', `×${this._winStreak}`, 0xFF9A3C, { name: 'fire', emoji: '🔥' });
+      const sb = new StreakBar(panelW - 44, streakStep(this._winStreak - 1));
+      sb.container.x = px + 22; sb.container.y = y;
+      this._container.addChild(sb.container);
+      this._streakBar = sb;
+      this._streakFillAt = 1.1;
+      this._streakTo = streakStep(this._winStreak);
+      y += STREAK_BAR_H + 8 - ROW_H - ROW_GAP;
     }
     if (showRace) {
       y += ROW_H + ROW_GAP;

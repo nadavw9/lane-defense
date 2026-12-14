@@ -11,6 +11,20 @@ An approved 3-workstream master plan is in progress (WS1 testing DONE → WS2 UI
 Route mechanical spec-execution to cheaper models; reserve Fable/Opus for design judgment
 (playbook §2).
 
+### HOW TO PLAY = THE MOVING CARDS (2026-12-14, branch `feat/howto-demos`)
+
+Owner: "yes" to replacing the static How-to-play slides with the moving first-time cards, only for
+what the player has reached. `HowToPlayOverlay` (opened from the goal-bar ?, pause, Settings) now
+pages through `DemoCard`s with `opts.nav` (back / NEXT / GOT IT on the last / i of n / close X) and
+`opts.instant` (no entrance on a page turn); it opens on the NEWEST topic. The list is
+`src/screens/howToTopics.js`: `HOW_TO_KEYS` in teaching order, each topic's first level read from
+`introSchedule` (never shown before the level that teaches it); `basics` (match the colour, every
+shot moves the traffic) is its own first page in `demoScenes.js`. Level = max(highest won, level in
+play) (`GameApp._howToLevel`); the daily falls back to the basics. Static slides, `ART` and
+`swapArrows.js` are gone. Tests `tests/how-to-topics.test.js`; real-tap QA `scripts/_howto-shots.mjs`
+(`ALL=1` shoots every page); `_nav.howTo()` = { index, count, key }. A new first-time card must be
+added to `HOW_TO_KEYS` (the test fails on a key with no scene).
+
 ### SAFETY NET ON L1-2 (2026-12-12, branch `feat/safety-net`)
 
 Onboarding research (12 games, `traffic-bomb-ads/research/2026-12-10-onboarding-research.md`): the
@@ -54,12 +68,12 @@ damage made the swap useless: only motorbikes carried a hit over). Spec:
   (`Car3D.setSwapHold`); over a legal partner, the partner slides into the held car's lane as a
   preview (`Car3D.setSwapTarget`), back if the finger leaves; on release `Car3D.swapGlide` settles
   both (arc scaled by distance) with a puff each. NO line, rings or arrows on the board; a refused
-  touch (swap spent) is `Car3D.wiggle` + a sound. The arrows glyph (`src/renderer/swapArrows.js`) is
-  only in the static HowToPlay picture. QA: `_swap-cancel-probe.mjs` (let go elsewhere = home, unspent).
+  touch (swap spent) is `Car3D.wiggle` + a sound. (The arrows glyph `swapArrows.js` was deleted with
+  the static HowToPlay slides, 2026-12-14.) QA: `_swap-cancel-probe.mjs` (let go elsewhere = home, unspent).
 - **Teaching**: L6 start card `big_bomb` (merge, then a big bomb takes two cars), `big_bomb_guide` REACTIVE
   [6,6] (hand on the real column tops, completed by the real merge). L17 start card `car_swap`,
   `car_swap_guide` REACTIVE [17,17] (hand on the first USEFUL real swap, completed by the real drag),
-  speeder demo rewritten, HowToPlay SWITCH CARS slide (`ART.swap`). UI word is SWITCH (COLOR SWAP is
+  speeder demo rewritten (HOW TO PLAY replays the `car_swap` card from L17). UI word is SWITCH (COLOR SWAP is
   the recolour booster). L6 is named "Switch".
 - **Rainbow bomb from L22** (was L33): `RAINBOW_FROM`, intro card, world-2 teaser.
 - **Removed**: bridges.js, BridgeLayer, pairSpriteGeometry, the 108 pair sprites, `setPairs`, the

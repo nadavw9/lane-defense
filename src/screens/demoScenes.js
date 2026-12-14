@@ -10,6 +10,17 @@
 const BIG = 'big', VAN = 'jeep', BIKE = 'small';
 
 export const DEMO_SCENES = {
+  // HOW TO PLAY's first page (2026-12-14, not a first-time card): the two core rules, a matching hit
+  // and every shot moving all the traffic one step.
+  basics: {
+    ribbon: 'HOW TO PLAY', title: 'MATCH THE COLOR', sub: 'EVERY SHOT MOVES THE TRAFFIC',
+    caption: 'Drag a bomb onto a car of its color. Every shot moves all cars one step',
+    scene: {
+      lanes: 2, cars: [{ lane: 0, row: 2, color: 'Red', type: BIKE }, { lane: 0, row: 0, color: 'Blue', type: BIKE }, { lane: 1, row: 1, color: 'Blue', type: BIKE }],
+      bombs: ['Red', 'Blue'], loop: 4.6,
+      steps: [[0.3, 'shot', 0, 0], [0.95, 'boom', 0], [1.2, 'advance'], [1.4, 'tag', 'ALL CARS MOVE!'], [2.4, 'shot', 1, 1], [3.05, 'boom', 1], [3.3, 'advance'], [3.5, 'tag', 'MATCH!', 0]],
+    },
+  },
   lane_2: {
     ribbon: 'NEW LANE', title: 'TWO LANES', sub: 'EACH BOMB TO ITS OWN COLOR',
     caption: 'Aim every bomb at a car of its color',

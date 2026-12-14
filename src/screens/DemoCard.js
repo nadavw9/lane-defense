@@ -34,11 +34,13 @@
 //
 // Usage:
 //   const card = new DemoCard(stage, APP_W, APP_H, key, onDismiss);   // key in DEMO_SCENES
+//   HOW TO PLAY (2026-12-14) replays the same cards: opts = { ribbon, instant, nav: { index, count,
+//   onPrev, onNext, onClose } } swaps GOT IT for back / NEXT (GOT IT on the last) + a counter + a close X.
 //   ticker: if (!card.update(dt)) -> finished and destroyed.
 
 import { Container, Graphics, Sprite, Assets, Text, Texture } from 'pixi.js';
-import { panel, ribbon, titleText, bodyText, backdrop, button, card as uiCard, tag, GOLD_DEEP } from '../renderer/PremiumUI.js';
-import { SUN, INK } from '../renderer/ToyStyle.js';
+import { panel, ribbon, titleText, bodyText, backdrop, button, roundButton, card as uiCard, tag, GOLD_DEEP, RIBBON } from '../renderer/PremiumUI.js';
+import { SUN, INK, WHITE } from '../renderer/ToyStyle.js';
 import { uiIcon } from '../renderer/UIIcon.js';
 import { LADDER } from '../director/CarTypes.js';
 import { DEMO_SCENES } from './demoScenes.js';
@@ -59,6 +61,12 @@ const BOOSTER_LABEL = { freeze: 'FREEZE', swap: 'COLOR', bomb: 'BOMB' };
 
 export function hasDemo(key) { return !!DEMO_SCENES[key]; }
 
+function navArrow(dir) {
+  const g = new Graphics();
+  g.poly([dir * 8, 0, -dir * 5, -9, -dir * 5, 9]).fill(WHITE).stroke({ color: INK, width: 2 });
+  return g;
+}
+
 function spriteFor(color, type, trait, armor) {
   const c = (color ?? 'Red').toLowerCase();
   const art = trait === 'plated' ? 'armored' : trait;
@@ -71,7 +79,7 @@ function spriteFor(color, type, trait, armor) {
 }
 
 export class DemoCard {
-  constructor(stage, appW, appH, key, onDismiss) {
+  constructor(stage, appW, appH, key, onDismiss, opts = {}) {
     const def = DEMO_SCENES[key];
     if (!def) { onDismiss?.(); return; }
     this._def = def;
@@ -93,7 +101,7 @@ export class DemoCard {
     c.addChild(card);
     this._card = card;
     card.addChild(panel(CW, CH));
-    const rb = ribbon(def.ribbon ?? 'HOW IT WORKS', 230, { size: 24 });
+    const rb = ribbon(opts.ribbon ?? def.ribbon ?? 'HOW IT WORKS', 230, { size: 24 });
     rb.x = CW / 2; rb.y = 2;
     card.addChild(rb);
 
@@ -119,11 +127,33 @@ export class DemoCard {
     cap.x = CW / 2; cap.y = STRIP.y + STRIP.h + 34;
     card.addChild(cap);
 
-    const ok = button('GOT IT', { variant: 'green', w: 190, h: 58, size: 28, onTap: () => this._dismiss() });
-    ok.x = CW / 2; ok.y = CH - 46;
-    card.addChild(ok);
+    const nav = opts.nav;
+    if (nav) {
+      const last = nav.index >= nav.count - 1;
+      const ok = last
+        ? button('GOT IT', { variant: 'green', w: 170, h: 58, size: 28, onTap: () => nav.onClose?.() })
+        : button('NEXT', { variant: 'blue', w: 170, h: 58, size: 26, onTap: () => nav.onNext?.() });
+      ok.x = CW / 2; ok.y = CH - 46;
+      card.addChild(ok);
+      if (nav.index > 0) {
+        const back = roundButton(navArrow(-1), { r: 24, color: 0x3A3662, onTap: () => nav.onPrev?.() });
+        back.x = 46; back.y = CH - 46;
+        card.addChild(back);
+      }
+      const n = bodyText(`${nav.index + 1}/${nav.count}`, 16, SUN);
+      n.x = CW - 44; n.y = CH - 46;
+      card.addChild(n);
+      const close = roundButton(uiIcon('close', 22, '✕'), { r: 22, color: RIBBON, onTap: () => nav.onClose?.() });
+      close.x = CW - 14; close.y = 14;
+      card.addChild(close);
+    } else {
+      const ok = button('GOT IT', { variant: 'green', w: 190, h: 58, size: 28, onTap: () => this._dismiss() });
+      ok.x = CW / 2; ok.y = CH - 46;
+      card.addChild(ok);
+    }
 
     this._build();
+    if (opts.instant) { this._in = 1; return; }
     c.alpha = 0;
     card.scale.set(0.7);
   }
@@ -525,6 +555,8 @@ export class DemoCard {
   }
 
   _dismiss() { if (!this._dismissed) this._destroy(); }
+  /** Remove without calling onDismiss (HOW TO PLAY turning a page). */
+  destroy() { this._onDismiss = null; if (!this._dismissed) this._destroy(); }
   _destroy() {
     this._dismissed = true;
     this._container?.destroy({ children: true });
